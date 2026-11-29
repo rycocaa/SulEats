@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'models/food.dart';
 import 'screens/home_screen.dart';
+import 'screens/meal_builder_screen.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -22,13 +23,7 @@ class SulEatsApp extends StatelessWidget {
         '/nearby': (_) => const _PlaceholderScreen(title: 'Explore / Kainan Nearby'),
         '/community': (_) => const _PlaceholderScreen(title: 'Community'),
         '/profile': (_) => const _PlaceholderScreen(title: 'Profile'),
-        '/meal-builder': (context) {
-          final budget = ModalRoute.of(context)?.settings.arguments as int?;
-          return _PlaceholderScreen(
-            title: 'Meal Builder',
-            subtitle: budget != null ? 'Showing meals for ₱$budget budget' : null,
-          );
-        },
+        '/meal-builder': (_) => const MealBuilderScreen(), 
         '/carinderia-details': (context) {
           final meal = ModalRoute.of(context)?.settings.arguments as FoodItem?;
           return _PlaceholderScreen(
