@@ -3,6 +3,7 @@ import 'models/food.dart';
 import 'screens/home_screen.dart';
 import 'screens/meal_builder_screen.dart';
 import 'theme/app_theme.dart';
+import 'screens/nearby_screen.dart';
 
 void main() {
   runApp(const SulEatsApp());
@@ -20,7 +21,7 @@ class SulEatsApp extends StatelessWidget {
       initialRoute: '/home',
       routes: {
         '/home': (_) => const HomeScreen(),
-        '/nearby': (_) => const _PlaceholderScreen(title: 'Explore / Kainan Nearby'),
+        '/nearby': (_) => const NearbyScreen(),
         '/community': (_) => const _PlaceholderScreen(title: 'Community'),
         '/profile': (_) => const _PlaceholderScreen(title: 'Profile'),
         '/meal-builder': (_) => const MealBuilderScreen(), 
