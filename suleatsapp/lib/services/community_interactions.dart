@@ -29,6 +29,11 @@ String validateReviewContent({
       tags.toSet().length != tags.length) {
     throw const SubmissionException('Select valid review tags.');
   }
+  if (tags.contains('Good portions') && tags.contains('Small serving')) {
+    throw const SubmissionException(
+      'Choose either Good portions or Small serving.',
+    );
+  }
   final text = body.trim();
   if (text.length > 1000) {
     throw const SubmissionException('Keep your text to 1,000 characters.');

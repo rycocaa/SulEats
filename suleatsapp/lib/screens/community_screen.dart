@@ -12,7 +12,9 @@ import '../services/price_update_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/community_theme.dart';
 import '../widgets/bottom_navbar.dart';
+import '../widgets/community_form_sheet.dart';
 import '../widgets/community_post_interactions.dart';
+import '../widgets/eatery_picker.dart';
 import '../widgets/food_review_form.dart';
 import 'carinderia_details_screen.dart';
 
@@ -37,7 +39,7 @@ class CommunityScreen extends StatefulWidget {
   State<CommunityScreen> createState() => _CommunityScreenState();
 }
 
-enum _PostFilter { all, reviews, prices, menus }
+enum _PostFilter { all, sulitFinds, reviews, prices }
 
 enum _PostChoice { review, price }
 
@@ -191,12 +193,6 @@ class _CommunityScreenState extends State<CommunityScreen> {
                     ? null
                     : () => Navigator.pop(context, _PostChoice.price),
               ),
-              const _PostOption(
-                icon: Icons.photo_outlined,
-                title: 'Upload a menu photo',
-                description:
-                    'Share a recent menu with the community. Photo uploads are unavailable while storage is disabled.',
-              ),
             ],
           ),
         ),
@@ -211,18 +207,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
           widget.onPreviewPriceUpdates?.call(context);
           return;
         }
-        final foods = FoodService.instance.foods;
-        if (foods.isEmpty) {
+        final catalog = FoodService.instance;
+        if (catalog.foods.isEmpty && !catalog.catalogLoading) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('No meals are available to update.')),
           );
           return;
         }
-        final submitted = await showModalBottomSheet<bool>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          builder: (context) => _PriceUpdateForm(foods: foods),
+        final submitted = await showCommunityFormSheet(
+          context,
+          dismissible: true,
+          builder: (context) => _PriceUpdateForm(catalog: catalog),
         );
         if (submitted == true && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -319,7 +314,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             width: double.infinity,
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: CommunityTheme.brand,
+                              color: CommunityTheme.action,
                               borderRadius: BorderRadius.circular(
                                 AppTheme.cardRadius,
                               ),
@@ -327,21 +322,39 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const Text(
-                                  'Found something sulit?',
-                                  style: TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w800,
-                                    color: CommunityTheme.ink,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'Help others find their next meal.',
-                                  style: TextStyle(
-                                    height: 1.35,
-                                    color: CommunityTheme.ink,
-                                  ),
+                                const Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Found something sulit?',
+                                            style: TextStyle(
+                                              fontSize: 19,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          SizedBox(height: 6),
+                                          Text(
+                                            'Help others find their next meal.',
+                                            style: TextStyle(
+                                              height: 1.35,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    SizedBox(width: 8),
+                                    Icon(
+                                      Icons.forum_outlined,
+                                      size: 30,
+                                      color: Color(0x80FFFFFF),
+                                    ),
+                                  ],
                                 ),
                                 const SizedBox(height: 10),
                                 FilledButton(
@@ -382,48 +395,73 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              for (final (filter, label) in const [
-                                (_PostFilter.all, 'All'),
-                                (_PostFilter.reviews, 'Reviews'),
-                                (_PostFilter.prices, 'Prices'),
-                                (_PostFilter.menus, 'Menus'),
-                              ])
-                                ChoiceChip(
-                                  label: Text(label),
-                                  selected: _filter == filter,
-                                  showCheckmark: false,
-                                  shape: const StadiumBorder(),
-                                  side: BorderSide(
-                                    color: _filter == filter
-                                        ? CommunityTheme.action
-                                        : AppTheme.border,
-                                  ),
-                                  labelStyle: const TextStyle(
-                                    color: CommunityTheme.ink,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  labelPadding: const EdgeInsets.symmetric(
-                                    horizontal: 2,
-                                  ),
-                                  selectedColor: CommunityTheme.peach,
-                                  backgroundColor: CommunityTheme.card,
-                                  onSelected: (_) =>
-                                      setState(() => _filter = filter),
-                                ),
-                            ],
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              const gap = 8.0;
+                              final available = constraints.maxWidth;
+                              final minChipWidth = MediaQuery.textScalerOf(
+                                context,
+                              ).scale(74);
+                              final columns =
+                                  available >= 4 * minChipWidth + 3 * gap
+                                  ? 4
+                                  : available >= 2 * minChipWidth + gap
+                                  ? 2
+                                  : 1;
+                              final width =
+                                  (available - (columns - 1) * gap) / columns;
+                              return Wrap(
+                                spacing: gap,
+                                runSpacing: 4,
+                                children: [
+                                  for (final (filter, label) in const [
+                                    (_PostFilter.all, 'All'),
+                                    (_PostFilter.sulitFinds, 'Sulit Finds'),
+                                    (_PostFilter.reviews, 'Reviews'),
+                                    (_PostFilter.prices, 'Prices'),
+                                  ])
+                                    SizedBox(
+                                      width: width,
+                                      child: ChoiceChip(
+                                        label: Center(child: Text(label)),
+                                        selected: _filter == filter,
+                                        showCheckmark: false,
+                                        shape: const StadiumBorder(),
+                                        side: BorderSide(
+                                          color: _filter == filter
+                                              ? CommunityTheme.action
+                                              : AppTheme.border,
+                                        ),
+                                        labelStyle: TextStyle(
+                                          color: _filter == filter
+                                              ? Colors.white
+                                              : CommunityTheme.ink,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                          vertical: 4,
+                                        ),
+                                        labelPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 2,
+                                            ),
+                                        selectedColor: CommunityTheme.action,
+                                        backgroundColor: CommunityTheme.card,
+                                        onSelected: (_) =>
+                                            setState(() => _filter = filter),
+                                      ),
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 14),
-                          const Text(
-                            'Latest posts',
-                            style: TextStyle(
+                          Text(
+                            _filter == _PostFilter.sulitFinds
+                                ? 'Sulit finds'
+                                : 'Latest posts',
+                            style: const TextStyle(
                               fontSize: 20,
                               fontWeight: FontWeight.w800,
                             ),
@@ -487,7 +525,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               _PostFilter.all => true,
               _PostFilter.reviews => post.isReview,
               _PostFilter.prices => post.isPrice,
-              _PostFilter.menus => post.isMenu,
+              _PostFilter.sulitFinds => post.isSulitFind,
             },
           )
           .toList();
@@ -496,16 +534,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
           _PostFilter.all => 'No community posts yet.',
           _PostFilter.reviews => 'No food reviews yet.',
           _PostFilter.prices => 'No community price posts yet.',
-          _PostFilter.menus => 'No menu photos yet.',
+          _PostFilter.sulitFinds => 'No Sulit Finds yet.',
         });
       }
       final catalog = FoodService.instance;
       return ListenableBuilder(
         listenable: catalog,
         builder: (context, _) {
-          final mealNames = {
-            for (final food in catalog.foods) food.id: food.name,
-          };
+          final meals = {for (final food in catalog.foods) food.id: food};
           return SliverPadding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 88),
             sliver: SliverList.separated(
@@ -517,12 +553,24 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 final eatery = id == null
                     ? null
                     : catalog.findCarinderiaById(id);
+                final meal = meals[post.foodId];
+                final showSulitFind = _filter == _PostFilter.sulitFinds;
                 return InteractiveCommunityPost(
                   key: ValueKey(post.id),
                   post: post,
                   interactions: _interactions,
                   eateryName: eatery?.name,
-                  mealName: mealNames[post.foodId],
+                  mealName: meal?.name,
+                  currentPrice: meal?.price,
+                  inCommunityFeed: true,
+                  showSulitFind: showSulitFind,
+                  onViewMeal: !showSulitFind || meal == null
+                      ? null
+                      : () => Navigator.pushNamed(
+                          context,
+                          '/meal-builder',
+                          arguments: meal,
+                        ),
                   onEateryTap: eatery == null
                       ? null
                       : () => _openEatery(context, eatery),
@@ -583,17 +631,18 @@ class _PostOption extends StatelessWidget {
 }
 
 class _PriceUpdateForm extends StatefulWidget {
-  const _PriceUpdateForm({required this.foods});
+  const _PriceUpdateForm({required this.catalog});
 
-  final List<FoodItem> foods;
+  final FoodService catalog;
 
   @override
   State<_PriceUpdateForm> createState() => _PriceUpdateFormState();
 }
 
 class _PriceUpdateFormState extends State<_PriceUpdateForm> {
-  late FoodItem _meal = widget.foods.first;
-  late final _price = TextEditingController(text: '${_meal.price}');
+  final _price = TextEditingController();
+  String? _eateryId;
+  String? _foodId;
   bool _saving = false;
   String? _error;
 
@@ -603,7 +652,22 @@ class _PriceUpdateFormState extends State<_PriceUpdateForm> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _selectEatery() async {
+    final selected = await showEateryPicker(
+      context,
+      catalog: widget.catalog,
+      selectedId: _eateryId,
+    );
+    if (!mounted || selected == null || selected == _eateryId) return;
+    setState(() {
+      _eateryId = selected;
+      _foodId = null;
+      _price.clear();
+      _error = null;
+    });
+  }
+
+  Future<void> _submit(FoodItem meal) async {
     if (_saving) return;
     setState(() {
       _saving = true;
@@ -611,7 +675,7 @@ class _PriceUpdateFormState extends State<_PriceUpdateForm> {
     });
     try {
       await PriceUpdateService.instance.submit(
-        foodId: _meal.id,
+        foodId: meal.id,
         price: _price.text,
       );
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
@@ -630,83 +694,116 @@ class _PriceUpdateFormState extends State<_PriceUpdateForm> {
   }
 
   @override
-  Widget build(BuildContext context) => SafeArea(
-    top: false,
-    child: SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        20,
-        20,
-        24 + MediaQuery.viewInsetsOf(context).bottom,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Report a Price Update',
-                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Cancel price update',
-                onPressed: _saving ? null : () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-            ],
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.catalog,
+    builder: (context, _) => _buildForm(context),
+  );
+
+  Widget _buildForm(BuildContext context) {
+    final catalog = widget.catalog;
+    final eatery = catalog.findCarinderiaById(_eateryId ?? '');
+    final meals =
+        eatery?.menuFrom(
+          catalog.foods,
+          allowLegacyName:
+              catalog.findCarinderiaByName(eatery.name)?.id == eatery.id,
+        ) ??
+        const <FoodItem>[];
+    final selectedMeal = meals.any((meal) => meal.id == _foodId)
+        ? catalog.findFoodById(_foodId!)
+        : null;
+    return CommunityFormSheet(
+      title: 'Update a price',
+      closeTooltip: 'Cancel price update',
+      onClose: _saving ? null : () => Navigator.pop(context),
+      children: [
+        const Text('Help keep meal prices accurate.'),
+        const SizedBox(height: 12),
+        const Text(
+          'Select an eatery',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        EateryPickerButton(
+          eateryName: eatery?.name,
+          onPressed: _saving ? null : _selectEatery,
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Select a meal',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        DropdownButtonFormField<String>(
+          key: ValueKey((_eateryId, selectedMeal?.id)),
+          initialValue: selectedMeal?.id,
+          isExpanded: true,
+          hint: const Text('Choose a meal'),
+          decoration: communityFormInput(),
+          disabledHint: Text(
+            eatery == null ? 'Choose an eatery first' : 'No meals available',
           ),
-          const Text('Help keep meal prices accurate.'),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<FoodItem>(
-            initialValue: _meal,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Select meal',
-              border: OutlineInputBorder(),
-            ),
-            items: [
-              for (final meal in widget.foods)
-                DropdownMenuItem(
-                  value: meal,
-                  child: Text(
-                    '${meal.name} (${meal.carinderiaName}) · ₱${meal.price}',
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: _saving
-                ? null
-                : (meal) {
-                    if (meal == null) return;
-                    setState(() {
-                      _meal = meal;
-                      _price.text = '${meal.price}';
-                      _error = null;
-                    });
-                  },
-          ),
+          items: [
+            for (final meal in meals)
+              DropdownMenuItem(
+                value: meal.id,
+                child: Text(meal.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: _saving || meals.isEmpty
+              ? null
+              : (id) {
+                  final meal = id == null ? null : catalog.findFoodById(id);
+                  if (meal == null) return;
+                  setState(() {
+                    _foodId = meal.id;
+                    _price.text = '${meal.price}';
+                    _error = null;
+                  });
+                },
+        ),
+        if (selectedMeal != null) ...[
           const SizedBox(height: 12),
-          TextField(
-            controller: _price,
-            enabled: !_saving,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'Updated price (₱)',
-              border: const OutlineInputBorder(),
-              errorText: _error,
-              errorMaxLines: 3,
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: CommunityTheme.peach,
+              borderRadius: BorderRadius.circular(12),
             ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _saving ? null : _submit,
-            child: Text(_saving ? 'Submitting…' : 'Submit Price Update'),
+            child: Text(
+              'Current price: ₱${selectedMeal.price}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
           ),
         ],
-      ),
-    ),
-  );
+        const SizedBox(height: 12),
+        const Text(
+          'Updated price (₱)',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: _price,
+          enabled: !_saving && selectedMeal != null,
+          keyboardType: TextInputType.number,
+          decoration: communityFormInput(
+            hint: 'Enter the updated price',
+            error: _error,
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'The current price stays in place until your update is verified.',
+          style: TextStyle(color: AppTheme.textSecondary),
+        ),
+        const SizedBox(height: 12),
+        CommunityFormSubmitButton(
+          onPressed: _saving || selectedMeal == null
+              ? null
+              : () => _submit(selectedMeal),
+          label: _saving ? 'Submitting…' : 'Submit Price Update',
+        ),
+      ],
+    );
+  }
 }

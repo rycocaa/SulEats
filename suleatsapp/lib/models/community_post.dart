@@ -61,6 +61,11 @@ class CommunityPost {
   ];
 
   bool get isReview => type == 'review';
+  bool get isSulitFind =>
+      deletedAt == null &&
+      isReview &&
+      (rating == 4 || rating == 5) &&
+      reviewTags.contains('Worth the price');
   bool get isPrice =>
       type == 'verified_price_update' ||
       type == 'price_update' ||

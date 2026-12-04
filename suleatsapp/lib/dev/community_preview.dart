@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../screens/carinderia_details_screen.dart';
 import '../screens/community_screen.dart';
+import '../screens/meal_builder_screen.dart';
 import '../screens/price_updates_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/review_rating_scope.dart';
@@ -37,6 +39,11 @@ class _CommunityPreviewAppState extends State<CommunityPreviewApp> {
     theme: AppTheme.lightTheme,
     builder: (_, child) =>
         ReviewRatingScope(previewReviews: _posts, child: child!),
+    routes: {
+      '/meal-builder': (_) => const MealBuilderScreen(),
+      '/carinderia-details': (_) =>
+          CarinderiaDetailsScreen(posts: _posts, interactions: _interactions),
+    },
     home: CommunityScreen.preview(
       posts: _posts,
       interactions: _interactions,

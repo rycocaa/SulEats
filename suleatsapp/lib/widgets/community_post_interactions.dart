@@ -19,6 +19,10 @@ class InteractiveCommunityPost extends StatefulWidget {
     this.interactions,
     this.eateryName,
     this.mealName,
+    this.currentPrice,
+    this.inCommunityFeed = false,
+    this.showSulitFind = false,
+    this.onViewMeal,
     this.onEateryTap,
   });
 
@@ -26,6 +30,10 @@ class InteractiveCommunityPost extends StatefulWidget {
   final CommunityInteractions? interactions;
   final String? eateryName;
   final String? mealName;
+  final int? currentPrice;
+  final bool inCommunityFeed;
+  final bool showSulitFind;
+  final VoidCallback? onViewMeal;
   final VoidCallback? onEateryTap;
 
   @override
@@ -43,6 +51,10 @@ class _InteractiveCommunityPostState extends State<InteractiveCommunityPost> {
       post: post,
       eateryName: widget.eateryName,
       mealName: widget.mealName,
+      currentPrice: widget.currentPrice,
+      inCommunityFeed: widget.inCommunityFeed,
+      showSulitFind: widget.showSulitFind,
+      onViewMeal: widget.onViewMeal,
       onEateryTap: widget.onEateryTap,
       overflowMenu: interactions == null || uid == null
           ? null

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:suleatsapp/dev/community_preview.dart';
 import 'package:suleatsapp/dev/community_preview_posts.dart';
@@ -14,6 +15,15 @@ void main() {
     tester,
   ) async {
     _narrowPhone(tester);
+    await tester.runAsync(() async {
+      final font = FontLoader('Plus Jakarta Sans');
+      font.addFont(
+        rootBundle.load(
+          'assets/fonts/plus_jakarta_sans/PlusJakartaSans-Regular.ttf',
+        ),
+      );
+      await font.load();
+    });
     await tester.pumpWidget(const CommunityPreviewApp());
     await tester.pumpAndSettle();
 
@@ -21,6 +31,27 @@ void main() {
     expect(find.text('Latest posts'), findsOneWidget);
     expect(find.text('Found something sulit?'), findsOneWidget);
     expect(find.text('Help others find their next meal.'), findsOneWidget);
+    final heading = find.text('Found something sulit?');
+    expect(tester.widget<Text>(heading).style?.color, Colors.white);
+    expect(
+      find.ancestor(
+        of: heading,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color ==
+                  CommunityTheme.action,
+        ),
+      ),
+      findsOneWidget,
+    );
+    final conversationIcon = find.byIcon(Icons.forum_outlined);
+    expect(conversationIcon, findsOneWidget);
+    expect(
+      tester.getCenter(conversationIcon).dx,
+      greaterThan(tester.getCenter(heading).dx),
+    );
     expect(find.textContaining("Discover what's worth eating"), findsNothing);
     final inline = find.widgetWithText(FilledButton, 'Create a post');
     final button = tester.getRect(inline);
@@ -47,8 +78,17 @@ void main() {
       expect(chip.shape, isA<StadiumBorder>());
       expect(chip.showCheckmark, isFalse);
     }
-    expect(chips.first.selectedColor, CommunityTheme.peach);
+    expect(chips.first.selectedColor, CommunityTheme.action);
+    expect(chips.first.labelStyle?.color, Colors.white);
     expect(chips.first.side?.color, CommunityTheme.action);
+    final chipRects = [
+      for (var i = 0; i < chips.length; i++)
+        tester.getRect(find.byType(ChoiceChip).at(i)),
+    ];
+    expect(chipRects.map((rect) => rect.width).toSet(), hasLength(1));
+    expect(chipRects[0].top, chipRects[1].top);
+    expect(chipRects[2].top, greaterThan(chipRects[0].top));
+    expect(chipRects[0].left, chipRects[2].left);
 
     final viewport = find.byType(CustomScrollView);
     final scroll = tester.widget<CustomScrollView>(viewport).controller!;

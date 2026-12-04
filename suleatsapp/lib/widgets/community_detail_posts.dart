@@ -108,7 +108,7 @@ class _CommunityDetailPostsState extends State<CommunityDetailPosts> {
       final interactions =
           widget.interactions ??
           (Firebase.apps.isEmpty ? null : CommunityService.instance);
-      final mealNames = {for (final item in catalog.foods) item.id: item.name};
+      final meals = {for (final item in catalog.foods) item.id: item};
       if (widget.filter == CommunityDetailFilter.updates) {
         return Column(
           children: [
@@ -116,7 +116,7 @@ class _CommunityDetailPostsState extends State<CommunityDetailPosts> {
               _VerifiedPriceHistoryCard(
                 key: ValueKey(post.id),
                 post: post,
-                mealName: post.foodName ?? mealNames[post.foodId],
+                mealName: post.foodName ?? meals[post.foodId]?.name,
               ),
           ],
         );
@@ -130,7 +130,8 @@ class _CommunityDetailPostsState extends State<CommunityDetailPosts> {
               child: InteractiveCommunityPost(
                 post: post,
                 interactions: interactions,
-                mealName: mealNames[post.foodId],
+                mealName: meals[post.foodId]?.name,
+                currentPrice: meals[post.foodId]?.price,
                 onEateryTap:
                     post.carinderiaId == null ||
                         post.carinderiaId == widget.carinderiaId ||
