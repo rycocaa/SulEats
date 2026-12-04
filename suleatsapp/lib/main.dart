@@ -11,6 +11,7 @@ import 'screens/meal_builder_screen.dart';
 import 'theme/app_theme.dart';
 import 'screens/nearby_screen.dart';
 import 'services/food_service.dart';
+import 'screens/community_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -57,7 +58,7 @@ class SulEatsApp extends StatelessWidget {
         '/home': (_) => const HomeScreen(),
         '/signup': (_) => const SignupScreen(),
         '/nearby': (_) => const NearbyScreen(),
-        '/community': (_) => const _PlaceholderScreen(title: 'Community'),
+        '/community': (_) => const CommunityScreen(),
         '/profile': (_) => const ProfileScreen(),
         '/meal-builder': (_) => const MealBuilderScreen(),
         '/carinderia-details': (context) {
