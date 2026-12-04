@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "403266006500",
+    "project_id": "suleats-64d38",
+    "storage_bucket": "suleats-64d38.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:403266006500:android:ceffe753ebcf4b9d7e2bf1",
+        "android_client_info": {
+          "package_name": "com.example.suleatsapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjbNFltBXB2d32LPyUJu0mD4gX9l2TyvY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:403266006500:android:984fe49589d93bf17e2bf1",
+        "android_client_info": {
+          "package_name": "com.proj.suleats"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjbNFltBXB2d32LPyUJu0mD4gX9l2TyvY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/carinderia.dart';
+import '../services/food_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/carinderia_card.dart';
@@ -38,10 +39,20 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   final TextEditingController _searchController = TextEditingController();
 
+  @override
+  void initState() {
+    super.initState();
+    FoodService.instance.addListener(_onDataChanged);
+  }
+
+  void _onDataChanged() {
+    if (mounted) setState(() {});
+  }
+
   List<Carinderia> get _filteredCarinderias {
     final query = _searchController.text.trim().toLowerCase();
 
-    return sampleCarinderias.where((carinderia) {
+    return FoodService.instance.carinderias.where((carinderia) {
       // Check establishment name.
       final matchesName = carinderia.name.toLowerCase().contains(query);
 
@@ -549,9 +560,22 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   Widget _buildMapMarker(Carinderia carinderia, double width, double height) {
     const positions = <String, Offset>{
-      'green_place': Offset(0.28, 0.50),
-      'aling_nena': Offset(0.51, 0.19),
-      'kusina_ni_ate': Offset(0.77, 0.71),
+      'j_allens': Offset(0.14, 0.12),
+      'lovelite': Offset(0.38, 0.12),
+      'chowpoint': Offset(0.62, 0.12),
+      'janets_carinderia': Offset(0.86, 0.12),
+      'kuya_vals_pares': Offset(0.14, 0.34),
+      'choks_eatery': Offset(0.38, 0.34),
+      'carinderia_ni_angelica': Offset(0.62, 0.34),
+      'tigers_den': Offset(0.86, 0.34),
+      'mang_tootz': Offset(0.14, 0.56),
+      'carola_kitchenette': Offset(0.38, 0.56),
+      'ilars_tapsilogan': Offset(0.62, 0.56),
+      'hadouken': Offset(0.86, 0.56),
+      'mms_eatery': Offset(0.14, 0.78),
+      'rapraps_eatery': Offset(0.38, 0.78),
+      'pcampa_ihaw': Offset(0.86, 0.78),
+      'greens_canteen': Offset(0.62, 0.90),
     };
 
     final position = positions[carinderia.id] ?? const Offset(0.5, 0.5);
@@ -605,6 +629,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   @override
   void dispose() {
+    FoodService.instance.removeListener(_onDataChanged);
     _searchController.dispose();
     super.dispose();
   }
