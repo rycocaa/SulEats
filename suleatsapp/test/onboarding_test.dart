@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:suleatsapp/onboarding/onboarding_preferences.dart';
 import 'package:suleatsapp/onboarding/onboarding_startup.dart';
@@ -8,6 +9,93 @@ import 'package:suleatsapp/onboarding/onboarding_theme.dart';
 import 'package:suleatsapp/onboarding/welcome_screen.dart';
 
 void main() {
+  testWidgets('All previews fit a 360 by 640 phone at normal text size', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    await tester.runAsync(() async {
+      final fonts = FontLoader('Plus Jakarta Sans');
+      for (final weight in [
+        'Regular',
+        'Medium',
+        'SemiBold',
+        'Bold',
+        'ExtraBold',
+      ]) {
+        fonts.addFont(
+          rootBundle.load(
+            'assets/fonts/plus_jakarta_sans/PlusJakartaSans-$weight.ttf',
+          ),
+        );
+      }
+      await fonts.load();
+    });
+    await tester.pumpWidget(_app(store: _TestStore(), authenticated: false));
+    await tester.pumpAndSettle();
+
+    void expectPageFits(String bottomLabel) {
+      final verticalScroll = find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      );
+      expect(verticalScroll, findsNothing);
+      expect(
+        tester.getBottomLeft(find.text(bottomLabel)).dy,
+        lessThanOrEqualTo(tester.getBottomLeft(find.byType(PageView)).dy),
+      );
+      expect(tester.takeException(), isNull);
+    }
+
+    expectPageFits('₱5 left');
+    expect(find.text('Kainan nearby'), findsNothing);
+    for (final label in [
+      'Chicken Inasal + Rice',
+      'Green Place',
+      '₱95',
+      '₱5 left',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+      expect(find.text(label).hitTestable(), findsNothing);
+    }
+    expect(
+      tester
+          .widgetList<Image>(find.byType(Image))
+          .any(
+            (image) =>
+                image.image is AssetImage &&
+                (image.image as AssetImage).assetName ==
+                    'assets/onboarding/inasal.jpg',
+          ),
+      isTrue,
+    );
+    final budgetLabel = find.text('What’s your budget today?');
+    expect(tester.widget<Text>(budgetLabel).style?.color, Colors.white);
+    final contrast = 1.05 / (OnboardingTheme.action.computeLuminance() + 0.05);
+    expect(contrast, greaterThanOrEqualTo(4.5));
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    expectPageFits('Get directions · 4 min (300 m)');
+    expect(find.text('Get directions · 4 min (300 m)'), findsOneWidget);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+
+    expectPageFits('Comment');
+    expect(find.text('Nicole'), findsOneWidget);
+    expect(find.widgetWithText(CircleAvatar, 'N'), findsOneWidget);
+    expect(find.text('Faith'), findsNothing);
+    expect(find.text('Review'), findsNothing);
+    final badge = find.text('Sulit find');
+    expect(badge, findsOneWidget);
+    expect(tester.widget<Text>(badge).style?.color, const Color(0xFF38644D));
+    expect(find.byIcon(Icons.auto_awesome), findsOneWidget);
+  });
+
   testWidgets('Splash, swipe, Next, and Get started on a narrow phone', (
     tester,
   ) async {
