@@ -126,21 +126,53 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     onPageChanged: (page) => setState(() => _page = page),
                     itemBuilder: (context, index) {
                       final page = _pages[index];
-                      return SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _PageIntro(
-                              title: page.title,
-                              description: page.description,
-                              art: page.art,
+                      return LayoutBuilder(
+                        builder: (context, viewport) {
+                          final compact = viewport.maxHeight < 520;
+                          final intro = _PageIntro(
+                            title: page.title,
+                            description: page.description,
+                            art: page.art,
+                            compact: compact,
+                          );
+                          final preview = Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              16,
+                              0,
+                              16,
+                              compact ? 4 : 14,
                             ),
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                              child: IgnorePointer(child: page.preview),
+                            child: IgnorePointer(child: page.preview),
+                          );
+                          final standardText =
+                              MediaQuery.textScalerOf(context).scale(16) <= 16;
+                          if (viewport.maxHeight >= 420 &&
+                              viewport.maxWidth >= 320 &&
+                              standardText) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                intro,
+                                Expanded(
+                                  child: FittedBox(
+                                    alignment: Alignment.topCenter,
+                                    fit: BoxFit.scaleDown,
+                                    child: SizedBox(
+                                      width: viewport.maxWidth,
+                                      child: preview,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+                          return SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [intro, preview],
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       );
                     },
                   ),
@@ -209,17 +241,19 @@ class _PageIntro extends StatelessWidget {
     required this.title,
     required this.description,
     required this.art,
+    required this.compact,
   });
 
   final String title;
   final String description;
   final String art;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
     painter: const _IntroWave(),
     child: Padding(
-      padding: const EdgeInsets.fromLTRB(23, 20, 12, 18),
+      padding: EdgeInsets.fromLTRB(23, compact ? 10 : 20, 12, compact ? 8 : 18),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final artWidth = constraints.maxWidth * 0.30;
@@ -232,7 +266,9 @@ class _PageIntro extends StatelessWidget {
                     Text(
                       title,
                       style: TextStyle(
-                        fontSize: constraints.maxWidth < 310 ? 25 : 30,
+                        fontSize: compact || constraints.maxWidth < 310
+                            ? 25
+                            : 30,
                         height: 1.08,
                         fontWeight: FontWeight.w800,
                         color: OnboardingTheme.ink,
@@ -254,7 +290,7 @@ class _PageIntro extends StatelessWidget {
               Image.asset(
                 'assets/onboarding/$art',
                 width: artWidth,
-                height: artWidth * 1.15,
+                height: artWidth * (compact ? 0.9 : 1.15),
                 fit: BoxFit.contain,
                 excludeFromSemantics: true,
               ),

@@ -11,9 +11,9 @@ class BudgetOnboardingPreview extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: OnboardingTheme.orange,
+            color: OnboardingTheme.action,
             borderRadius: BorderRadius.circular(17),
           ),
           child: Column(
@@ -22,11 +22,13 @@ class BudgetOnboardingPreview extends StatelessWidget {
               const Text(
                 'What’s your budget today?',
                 style: TextStyle(
-                  color: OnboardingTheme.ink,
+                  color: Colors.white,
                   fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  height: 1.2,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
@@ -39,13 +41,14 @@ class BudgetOnboardingPreview extends StatelessWidget {
                 child: const Text(
                   '₱100',
                   style: TextStyle(
-                    color: OnboardingTheme.ink,
-                    fontSize: 32,
+                    color: Colors.white,
+                    fontSize: 26,
+                    height: 1.15,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               LayoutBuilder(
                 builder: (context, constraints) {
                   const gap = 6.0;
@@ -62,11 +65,11 @@ class BudgetOnboardingPreview extends StatelessWidget {
                       for (final price in [75, 100, 125, 150])
                         Container(
                           width: width,
-                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          padding: const EdgeInsets.symmetric(vertical: 5),
                           decoration: BoxDecoration(
                             color: price == 100
                                 ? Colors.white
-                                : const Color(0x33FFFFFF),
+                                : const Color(0x0DFFFFFF),
                             border: Border.all(color: OnboardingTheme.peach),
                             borderRadius: BorderRadius.circular(9),
                           ),
@@ -74,10 +77,12 @@ class BudgetOnboardingPreview extends StatelessWidget {
                             '₱$price',
                             textAlign: TextAlign.center,
                             style: TextStyle(
+                              fontSize: 12,
+                              height: 1.2,
                               fontWeight: FontWeight.w800,
                               color: price == 100
                                   ? OnboardingTheme.action
-                                  : OnboardingTheme.ink,
+                                  : Colors.white,
                             ),
                           ),
                         ),
@@ -85,63 +90,78 @@ class BudgetOnboardingPreview extends StatelessWidget {
                   );
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 6),
               const _StaticAction(
                 label: 'Find meals',
                 icon: Icons.arrow_forward,
+                verticalPadding: 6,
               ),
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: ColoredBox(
-            color: const Color(0xFFFFE4AD),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AspectRatio(
-                  aspectRatio: 2.8,
-                  child: Image.asset(
-                    'assets/onboarding/inasal.jpg',
-                    fit: BoxFit.cover,
-                    excludeFromSemantics: true,
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.all(10),
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    spacing: 10,
-                    runSpacing: 5,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Kainan nearby',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            'Inasal · Silog · Lutong Bahay',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: OnboardingTheme.muted,
-                            ),
-                          ),
-                        ],
-                      ),
-                      _Location('0.3 km', size: 11),
-                    ],
-                  ),
-                ),
-              ],
+        const SizedBox(height: 8),
+        const _MealResultPreview(),
+      ],
+    ),
+  );
+}
+
+class _MealResultPreview extends StatelessWidget {
+  const _MealResultPreview();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: OnboardingTheme.border),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          children: [
+            Image.asset(
+              'assets/onboarding/inasal.jpg',
+              height: MediaQuery.sizeOf(context).height < 700 ? 76 : 112,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              excludeFromSemantics: true,
             ),
+            const PositionedDirectional(
+              top: 8,
+              end: 8,
+              child: _Pill('₱95', surface: Colors.white),
+            ),
+          ],
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Chicken Inasal + Rice',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  Text(
+                    'Green Place',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: OnboardingTheme.muted,
+                    ),
+                  ),
+                ],
+              ),
+              _Pill('₱5 left', green: true),
+            ],
           ),
         ),
       ],
@@ -162,7 +182,9 @@ class NearbyOnboardingPreview extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AspectRatio(
-              aspectRatio: 1.28,
+              aspectRatio: MediaQuery.sizeOf(context).height < 700
+                  ? 2.05
+                  : 1.28,
               child: CustomPaint(
                 painter: const _IllustrativeMap(),
                 child: Stack(
@@ -340,7 +362,7 @@ class CommunityOnboardingPreview extends StatelessWidget {
                     backgroundColor: OnboardingTheme.peach,
                     foregroundColor: OnboardingTheme.ink,
                     child: Text(
-                      'F',
+                      'N',
                       style: TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
@@ -350,7 +372,7 @@ class CommunityOnboardingPreview extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Faith',
+                          'Nicole',
                           style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                         Text(
@@ -363,7 +385,7 @@ class CommunityOnboardingPreview extends StatelessWidget {
                       ],
                     ),
                   ),
-                  _Pill('Review'),
+                  _Pill('Sulit find', green: true, icon: Icons.auto_awesome),
                   SizedBox(width: 4),
                   Icon(
                     Icons.more_vert,
@@ -453,15 +475,17 @@ class _StaticAction extends StatelessWidget {
     required this.label,
     required this.icon,
     this.background = Colors.white,
+    this.verticalPadding = 8,
   });
 
   final String label;
   final IconData icon;
   final Color background;
+  final double verticalPadding;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+    padding: EdgeInsets.symmetric(horizontal: 8, vertical: verticalPadding),
     decoration: BoxDecoration(
       color: background,
       borderRadius: BorderRadius.circular(10),
@@ -490,10 +514,9 @@ class _StaticAction extends StatelessWidget {
 }
 
 class _Location extends StatelessWidget {
-  const _Location(this.label, {this.size = 13, this.emphasize = false});
+  const _Location(this.label, {this.emphasize = false});
 
   final String label;
-  final double size;
   final bool emphasize;
 
   @override
@@ -510,7 +533,7 @@ class _Location extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: size,
+            fontSize: 13,
             color: emphasize ? OnboardingTheme.action : OnboardingTheme.ink,
             fontWeight: emphasize ? FontWeight.w800 : FontWeight.w600,
           ),
@@ -545,35 +568,68 @@ class _Stars extends StatelessWidget {
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill(this.label, {this.filter = false, this.selected = false});
+  const _Pill(
+    this.label, {
+    this.filter = false,
+    this.selected = false,
+    this.green = false,
+    this.surface,
+    this.icon,
+  });
 
   final String label;
   final bool filter;
   final bool selected;
+  final bool green;
+  final Color? surface;
+  final IconData? icon;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.symmetric(horizontal: filter ? 8 : 6, vertical: 4),
-    decoration: BoxDecoration(
-      color: selected
-          ? OnboardingTheme.action
-          : filter
-          ? Colors.white
-          : OnboardingTheme.peach,
-      border: filter && !selected
-          ? Border.all(color: OnboardingTheme.border)
-          : null,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Text(
+  Widget build(BuildContext context) {
+    final textColor = green
+        ? const Color(0xFF38644D)
+        : selected
+        ? Colors.white
+        : OnboardingTheme.ink;
+    final text = Text(
       label,
       style: TextStyle(
-        fontSize: filter ? 11 : 10,
-        fontWeight: FontWeight.w600,
-        color: selected ? Colors.white : OnboardingTheme.ink,
+        fontSize: filter || surface != null ? 11 : 10,
+        fontWeight: green || surface != null
+            ? FontWeight.w700
+            : FontWeight.w600,
+        color: textColor,
       ),
-    ),
-  );
+    );
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: filter ? 8 : 6, vertical: 4),
+      decoration: BoxDecoration(
+        color:
+            surface ??
+            (green
+                ? const Color(0xFFE5F0E5)
+                : selected
+                ? OnboardingTheme.action
+                : filter
+                ? Colors.white
+                : OnboardingTheme.peach),
+        border: filter && !selected
+            ? Border.all(color: OnboardingTheme.border)
+            : null,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: icon == null
+          ? text
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 11, color: textColor),
+                const SizedBox(width: 3),
+                text,
+              ],
+            ),
+    );
+  }
 }
 
 class _PreviewReaction extends StatelessWidget {
