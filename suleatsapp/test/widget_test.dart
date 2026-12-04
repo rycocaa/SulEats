@@ -1,30 +1,44 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:suleatsapp/main.dart';
+import 'package:suleatsapp/screens/nearby_screen.dart';
+import 'package:suleatsapp/widgets/bottom_navbar.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const SulEatsApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('SulEats opens Explore with its directory and primary tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      Builder(
+        builder: (context) {
+          final app = const SulEatsApp().build(context) as MaterialApp;
+          // Exercise the app route and theme with the local catalog, bypassing AuthGate.
+          return MaterialApp(
+            title: app.title,
+            theme: app.theme,
+            home: const SizedBox.shrink(),
+            routes: app.routes!,
+            initialRoute: '/nearby',
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(NearbyScreen), findsOneWidget);
+    expect(find.text('UST Area'), findsOneWidget);
+    final nav = find.byType(SulEatsBottomNavBar);
+    expect(tester.widget<SulEatsBottomNavBar>(nav).currentIndex, 1);
+    for (final tab in ['Home', 'Explore', 'Community', 'Profile']) {
+      expect(
+        find.descendant(of: nav, matching: find.text(tab)),
+        findsOneWidget,
+      );
+    }
+    final directory = find.text('Food directory');
+    await tester.ensureVisible(directory);
+    await tester.tap(directory);
+    await tester.pumpAndSettle();
+    expect(find.text('Lovelite'), findsOneWidget);
+    expect(find.text('View eatery'), findsWidgets);
   });
 }

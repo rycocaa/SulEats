@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../models/food.dart';
 import '../services/food_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/budget_input.dart';
+import '../widgets/meal_find_card.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'meal_results_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -19,6 +22,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _selectedArea = 'UST Area';
 
   String _selectedFilter = 'All meals';
+  bool _hasChosenFilter = false;
 
   @override
   void initState() {
@@ -39,6 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String get _firstName {
+    if (Firebase.apps.isEmpty) return 'Foodie';
     final user = FirebaseAuth.instance.currentUser;
     final displayName = user?.displayName?.trim() ?? '';
     if (displayName.isNotEmpty) {
@@ -64,17 +69,19 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   List<FoodItem> get _filteredMeals {
-    return FoodService.instance.foods.where((meal) {
-      if (_selectedFilter == 'No pork' && meal.hasPork) return false;
-
-      if (_selectedFilter == 'Vegetarian-friendly' &&
-          !meal.isVegetarianFriendly) {
-        return false;
-      }
-
-      return true;
-    }).toList();
+    final filters = _mealDiets;
+    return FoodService.instance.foods
+        .where((meal) => filters.every((diet) => diet.accepts(meal)))
+        .toList();
   }
+
+  Set<MealDiet> get _mealDiets =>
+      MealDiet.values.where((diet) => diet.label == _selectedFilter).toSet();
+
+  void _selectFilter(String value) => setState(() {
+    _selectedFilter = value;
+    _hasChosenFilter = true;
+  });
 
   void _onNavTap(int index) {
     if (index == 0) return;
@@ -377,7 +384,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
                 '/meal-builder',
 
-                arguments: _budget,
+                arguments: MealResultsArguments(
+                  _budget,
+                  area: _selectedArea,
+                  dietary: _hasChosenFilter ? _mealDiets : null,
+                  onBudgetApplied: (value) {
+                    if (mounted) setState(() => _budget = value);
+                  },
+                ),
               ),
             ),
 
@@ -497,7 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   isSelected: _selectedFilter == 'All meals',
 
-                  onTap: () => setState(() => _selectedFilter = 'All meals'),
+                  onTap: () => _selectFilter('All meals'),
                 ),
 
                 _FilterPill(
@@ -505,7 +519,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   isSelected: _selectedFilter == 'No pork',
 
-                  onTap: () => setState(() => _selectedFilter = 'No pork'),
+                  onTap: () => _selectFilter('No pork'),
                 ),
 
                 _FilterPill(
@@ -515,8 +529,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   isSelected: _selectedFilter == 'Vegetarian-friendly',
 
-                  onTap: () =>
-                      setState(() => _selectedFilter = 'Vegetarian-friendly'),
+                  onTap: () => _selectFilter('Vegetarian-friendly'),
                 ),
 
                 InkWell(
@@ -556,11 +569,14 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 18),
 
             // Meal Cards List
+            if (meals.isEmpty)
+              Text(FoodService.instance.foodsLoading ? 'Loading meals…'
+                  : FoodService.instance.foodError != null ? 'Could not load meals.' : 'No matching meals.'),
             ...meals.map(
               (meal) => Padding(
                 padding: const EdgeInsets.only(bottom: 16),
 
-                child: _MealFindCard(
+                child: MealFindCard(
                   meal: meal,
 
                   budget: _budget,
@@ -568,9 +584,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: () => Navigator.pushNamed(
                     context,
 
-                    '/carinderia-details',
+                    '/meal-builder',
 
-                    arguments: meal,
+                    arguments: {'food': meal, 'budget': _budget, 'area': _selectedArea},
                   ),
                 ),
               ),
@@ -583,7 +599,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 10),
 
             const Text(
-              'SulEats interactive prototype · Illustrative establishments, photos, prices & reviews.\nNo ordering. No real authentication or GPS.',
+              'Confirm current prices with the establishment before visiting.',
 
               style: TextStyle(
                 fontSize: 12,
@@ -809,344 +825,6 @@ class _FilterPill extends StatelessWidget {
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
 
                 color: AppTheme.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MealFindCard extends StatelessWidget {
-  final FoodItem meal;
-
-  final int budget;
-
-  final VoidCallback onTap;
-
-  const _MealFindCard({
-    required this.meal,
-
-    required this.budget,
-
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final remaining = budget - meal.price;
-
-    final isWithinBudget = remaining >= 0;
-
-    return GestureDetector(
-      onTap: onTap,
-
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-
-          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-
-          border: Border.all(color: AppTheme.border.withOpacity(0.75)),
-
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-
-              blurRadius: 12,
-
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-
-        clipBehavior: Clip.antiAlias,
-
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-
-          children: [
-            // Meal Photo + Floating Price Pill
-
-            Stack(
-              children: [
-                SizedBox(
-                  height: 175,
-
-                  width: double.infinity,
-
-                  child: Image.network(
-                    meal.imageUrl,
-
-                    fit: BoxFit.cover,
-
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
-
-                      return Container(
-                        color: AppTheme.secondaryGreen,
-
-                        alignment: Alignment.center,
-
-                        child: const CircularProgressIndicator(
-                          strokeWidth: 2,
-
-                          color: AppTheme.primaryOrange,
-                        ),
-                      );
-                    },
-
-                    errorBuilder: (_, __, ___) => Container(
-                      color: AppTheme.secondaryGreen,
-
-                      alignment: Alignment.center,
-
-                      child: const Icon(
-                        Icons.fastfood_outlined,
-
-                        size: 40,
-
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-
-                Positioned(
-                  left: 12,
-
-                  bottom: 12,
-
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-
-                      vertical: 6,
-                    ),
-
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-
-                      borderRadius: BorderRadius.circular(10),
-
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.15),
-
-                          blurRadius: 6,
-
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-
-                    child: Text(
-                      '₱${meal.price}',
-
-                      style: const TextStyle(
-                        fontSize: 16,
-
-                        fontWeight: FontWeight.w800,
-
-                        color: AppTheme.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            // Card Details
-            Padding(
-              padding: const EdgeInsets.all(16),
-
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-
-                children: [
-                  Text(
-                    meal.name,
-
-                    style: const TextStyle(
-                      fontSize: 16.5,
-
-                      fontWeight: FontWeight.w800,
-
-                      color: AppTheme.textPrimary,
-                    ),
-                  ),
-
-                  const SizedBox(height: 3),
-
-                  Text(
-                    meal.carinderiaName,
-
-                    style: const TextStyle(
-                      fontSize: 13.5,
-
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.star,
-
-                            size: 16,
-
-                            color: AppTheme.primaryOrange,
-                          ),
-
-                          const SizedBox(width: 4),
-
-                          Text(
-                            '${meal.rating.toStringAsFixed(1)} (${meal.reviewCount})',
-
-                            style: const TextStyle(
-                              fontSize: 13,
-
-                              fontWeight: FontWeight.w600,
-
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.access_time,
-
-                            size: 15,
-
-                            color: AppTheme.textSecondary,
-                          ),
-
-                          const SizedBox(width: 4),
-
-                          Text(
-                            meal.walkTime,
-
-                            style: const TextStyle(
-                              fontSize: 13,
-
-                              color: AppTheme.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 10),
-
-                    child: Divider(height: 1, color: AppTheme.border),
-                  ),
-
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.water_drop_outlined,
-
-                            size: 16,
-
-                            color: AppTheme.greenText,
-                          ),
-
-                          const SizedBox(width: 5),
-
-                          Text(
-                            meal.perk,
-
-                            style: const TextStyle(
-                              fontSize: 13,
-
-                              fontWeight: FontWeight.w500,
-
-                              color: AppTheme.greenText,
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-
-                          vertical: 5,
-                        ),
-
-                        decoration: BoxDecoration(
-                          color: isWithinBudget
-                              ? AppTheme.secondaryGreen
-                              : const Color(0xFFFDEAEA),
-
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-
-                        child: Text(
-                          isWithinBudget
-                              ? '₱$remaining left'
-                              : '₱${remaining.abs()} over',
-
-                          style: TextStyle(
-                            fontSize: 12.5,
-
-                            fontWeight: FontWeight.w700,
-
-                            color: isWithinBudget
-                                ? AppTheme.greenText
-                                : const Color(0xFFB3261E),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  Row(
-                    children: [
-                      Icon(
-                        meal.isReportedPrice ? Icons.info_outline : Icons.check,
-
-                        size: 14,
-
-                        color: meal.isReportedPrice
-                            ? AppTheme.primaryOrange
-                            : AppTheme.textSecondary,
-                      ),
-
-                      const SizedBox(width: 5),
-
-                      Text(
-                        meal.statusNote,
-
-                        style: TextStyle(
-                          fontSize: 12,
-
-                          color: meal.isReportedPrice
-                              ? AppTheme.primaryOrange
-                              : AppTheme.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
               ),
             ),
           ],

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/food_service.dart';
+import '../services/price_update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navbar.dart';
 
@@ -14,6 +15,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  late final _canVerifyPrices = PriceUpdateService.instance.isAdmin();
   String _defaultArea = 'UST Area';
   int _defaultBudget = 85;
   bool _noPorkDefault = false;
@@ -68,7 +70,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _onNavTap(int index) {
     if (index == 3) return;
     if (index == 0) {
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      Navigator.popUntil(
+        context,
+        (route) => route.isFirst || route.settings.name == '/home',
+      );
       return;
     }
     const routes = ['/home', '/nearby', '/community', '/profile'];
@@ -502,6 +507,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       arguments: _defaultBudget,
                     ),
                   ),
+                  const Divider(height: 1, color: AppTheme.border),
+                  ListTile(
+                    leading: const Icon(Icons.price_change_outlined, color: AppTheme.primaryOrange),
+                    title: const Text('My price updates'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.pushNamed(context, '/my-price-updates'),
+                  ),
+                  FutureBuilder<bool>(
+                    future: _canVerifyPrices,
+                    builder: (context, snapshot) => snapshot.data == true ? ListTile(
+                      leading: const Icon(Icons.fact_check_outlined, color: AppTheme.primaryOrange),
+                      title: const Text('Price verification'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.pushNamed(context, '/price-verification'),
+                    ) : const SizedBox.shrink(),
+                  ),
                 ],
               ),
             ),
@@ -526,33 +547,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 side: const BorderSide(color: AppTheme.cardRust),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-
-            // DEV ONLY: remove before release.
-            Center(
-              child: TextButton.icon(
-                onPressed: () async {
-                  final messenger = ScaffoldMessenger.of(context);
-                  try {
-                    await FoodService.instance.seedSampleData();
-                    messenger.showSnackBar(
-                      const SnackBar(
-                        content: Text('Sample meals uploaded to Firestore.'),
-                      ),
-                    );
-                  } catch (e) {
-                    messenger.showSnackBar(
-                      SnackBar(content: Text('Seed failed: $e')),
-                    );
-                  }
-                },
-                icon: const Icon(Icons.cloud_upload_outlined, size: 16),
-                label: const Text(
-                  'Upload sample meals (dev)',
-                  style: TextStyle(fontSize: 12),
                 ),
               ),
             ),

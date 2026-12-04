@@ -6,14 +6,16 @@ import '../widgets/bottom_navbar.dart';
 import '../widgets/carinderia_card.dart';
 
 class NearbyScreen extends StatefulWidget {
-  const NearbyScreen({super.key});
+  final bool perksFocused;
+
+  const NearbyScreen({super.key, this.perksFocused = false});
 
   @override
   State<NearbyScreen> createState() => _NearbyScreenState();
 }
 
 class _NearbyScreenState extends State<NearbyScreen> {
-  bool _isMapView = true;
+  late bool _isMapView = !widget.perksFocused;
   String? _selectedCarinderiaId;
 
   Set<String> _selectedDietary = {};
@@ -94,13 +96,25 @@ class _NearbyScreenState extends State<NearbyScreen> {
     if (index == 1) return;
 
     if (index == 0) {
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      Navigator.popUntil(
+        context,
+        (route) => route.isFirst || route.settings.name == '/home',
+      );
       return;
     }
 
     const routes = ['/home', '/nearby', '/community', '/profile'];
 
     Navigator.pushNamed(context, routes[index]);
+  }
+
+  void _viewEatery(Carinderia carinderia) {
+    setState(() => _selectedCarinderiaId = carinderia.id);
+    Navigator.pushNamed(
+      context,
+      '/carinderia-details',
+      arguments: carinderia.id,
+    );
   }
 
   Widget _buildViewTab(String label, bool isMap) {
@@ -585,35 +599,34 @@ class _NearbyScreenState extends State<NearbyScreen> {
     return Positioned(
       left: width * position.dx - 28,
       top: height * position.dy - 20,
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _selectedCarinderiaId = carinderia.id;
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          width: 56,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF302417) : Colors.white,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: Colors.white, width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
+      child: Tooltip(
+        message: 'View ${carinderia.name}',
+        child: GestureDetector(
+          onTap: () => _viewEatery(carinderia),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 56,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isSelected ? const Color(0xFF302417) : Colors.white,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: Colors.white, width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Text(
+              '₱${carinderia.startingPrice.toStringAsFixed(0)}',
+              style: TextStyle(
+                color: isSelected ? Colors.white : AppTheme.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
               ),
-            ],
-          ),
-          child: Text(
-            '₱${carinderia.startingPrice.toStringAsFixed(0)}',
-            style: TextStyle(
-              color: isSelected ? Colors.white : AppTheme.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
             ),
           ),
         ),
@@ -820,13 +833,14 @@ class _NearbyScreenState extends State<NearbyScreen> {
                       }),
                     ),
 
-                    ..._selectedPerks.map(
-                      (filter) => _buildActiveFilterChip(filter, () {
-                        setState(() {
-                          _selectedPerks.remove(filter);
-                        });
-                      }),
-                    ),
+                    if (!widget.perksFocused)
+                      ..._selectedPerks.map(
+                        (filter) => _buildActiveFilterChip(filter, () {
+                          setState(() {
+                            _selectedPerks.remove(filter);
+                          });
+                        }),
+                      ),
                     if (_maxMealPrice != null)
                       _buildActiveFilterChip(
                         'Max ₱${_maxMealPrice!.toStringAsFixed(_maxMealPrice! % 1 == 0 ? 0 : 2)}',
@@ -842,18 +856,48 @@ class _NearbyScreenState extends State<NearbyScreen> {
               ],
             ),
 
+            if (widget.perksFocused) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Sulit perks',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final perk in _perkOptions)
+                    FilterChip(
+                      label: Text(perk),
+                      selected: _selectedPerks.contains(perk),
+                      selectedColor: const Color(0xFFFFE5CC),
+                      onSelected: (selected) {
+                        setState(() {
+                          if (selected) {
+                            _selectedPerks.add(perk);
+                          } else {
+                            _selectedPerks.remove(perk);
+                          }
+                          _selectedCarinderiaId = null;
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ],
+
             const SizedBox(height: 16),
 
             // MAP VIEW
             if (_isMapView) ...[_buildMap(), const SizedBox(height: 20)],
 
             if (_filteredCarinderias.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 30),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 30),
                 child: Center(
                   child: Text(
-                    'No matching eateries found.',
-                    style: TextStyle(
+                    FoodService.instance.catalogLoading ? 'Loading eateries…'
+                        : FoodService.instance.error != null ? 'Could not load the eatery catalog.' : 'No matching eateries found.',
+                    style: const TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 14,
                     ),
@@ -866,13 +910,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
               (carinderia) => CarinderiaCard(
                 carinderia: carinderia,
                 isSelected: _selectedCarinderiaId == carinderia.id,
-                onTap: () {
-                  setState(() {
-                    _selectedCarinderiaId = carinderia.id;
-                  });
-
-                  _showComingSoon('Eatery details');
-                },
+                onTap: () => _viewEatery(carinderia),
               ),
             ),
 
