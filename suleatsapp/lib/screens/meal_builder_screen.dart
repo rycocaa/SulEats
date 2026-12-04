@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/food.dart';
+import '../services/food_service.dart';
 
 class MealBuilderScreen extends StatefulWidget {
   final FoodItem? selectedFood;
@@ -36,7 +37,7 @@ class _MealBuilderScreenState extends State<MealBuilderScreen> {
     }
 
     // Default to Sisig with Rice from sampleSulitFinds if opened directly
-    final FoodItem item = passedFood ?? sampleSulitFinds.first;
+    final FoodItem item = passedFood ?? FoodService.instance.foods.first;
     final int remainingBudget = (budget - item.price).clamp(0, 999999);
 
     return Scaffold(

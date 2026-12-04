@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/carinderia.dart';
+import '../services/food_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/carinderia_card.dart';
@@ -38,10 +39,20 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   final TextEditingController _searchController = TextEditingController();
 
+  @override
+  void initState() {
+    super.initState();
+    FoodService.instance.addListener(_onDataChanged);
+  }
+
+  void _onDataChanged() {
+    if (mounted) setState(() {});
+  }
+
   List<Carinderia> get _filteredCarinderias {
     final query = _searchController.text.trim().toLowerCase();
 
-    return sampleCarinderias.where((carinderia) {
+    return FoodService.instance.carinderias.where((carinderia) {
       // Check establishment name.
       final matchesName = carinderia.name.toLowerCase().contains(query);
 
@@ -605,6 +616,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   @override
   void dispose() {
+    FoodService.instance.removeListener(_onDataChanged);
     _searchController.dispose();
     super.dispose();
   }

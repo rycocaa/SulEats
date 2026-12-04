@@ -10,12 +10,14 @@ import 'screens/profile_screen.dart';
 import 'screens/meal_builder_screen.dart';
 import 'theme/app_theme.dart';
 import 'screens/nearby_screen.dart';
+import 'services/food_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+  FoodService.instance.start();
   runApp(const SulEatsApp());
 }
 
