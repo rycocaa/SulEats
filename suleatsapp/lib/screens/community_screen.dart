@@ -12,6 +12,7 @@ import '../services/price_update_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/community_theme.dart';
 import '../widgets/bottom_navbar.dart';
+import '../widgets/suleats_header.dart';
 import '../widgets/community_form_sheet.dart';
 import '../widgets/community_post_interactions.dart';
 import '../widgets/eatery_picker.dart';
@@ -237,52 +238,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
       data: CommunityTheme.apply(Theme.of(context)),
       child: Builder(
         builder: (context) => Scaffold(
-          appBar: AppBar(
-            automaticallyImplyLeading: false,
-            backgroundColor: CommunityTheme.card,
-            title: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  child: Image.asset(
-                    'assets/logo/logo_name.png',
-                    height: 30,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'SulEats',
-                  ),
-                ),
-                const SizedBox(width: 12),
-                if (widget.isPreview)
-                  const Text(
+          appBar: SulEatsHeader(
+            trailing: widget.isPreview
+                ? const Text(
                     'Demo preview',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: CommunityTheme.action,
+                      color: AppTheme.primaryOrange,
                     ),
                   )
-                else
-                  const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.location_on_outlined,
-                        size: 18,
-                        color: CommunityTheme.action,
-                      ),
-                      SizedBox(width: 4),
-                      Text(
-                        'UST Area',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: CommunityTheme.ink,
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+                : null,
           ),
           body: SafeArea(
             top: false,
@@ -292,8 +258,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                 _scheduleVisibilityCheck();
                 return false;
               },
-              child: CustomScrollView(
-                key: _viewport,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 960),
+                  child: CustomScrollView(
+                    key: _viewport,
                 controller: _scroll,
                 slivers: [
                   SliverPadding(
@@ -470,8 +439,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       ),
                     ),
                   ),
-                  _buildFeed(),
-                ],
+                    _buildFeed(),
+                  ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -543,7 +514,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         builder: (context, _) {
           final meals = {for (final food in catalog.foods) food.id: food};
           return SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 88),
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 88),
             sliver: SliverList.separated(
               itemCount: posts.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),

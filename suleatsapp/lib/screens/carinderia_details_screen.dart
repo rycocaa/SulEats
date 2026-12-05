@@ -128,47 +128,243 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
         ),
         body: SafeArea(
           bottom: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CatalogDetailsHeader(area: target.area),
-                const Divider(color: AppTheme.border, height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const CatalogDetailsBack(),
-                    if (eatery != null)
-                      CatalogReportButton(
-                        target: CommunityReportTarget.eatery(eatery.id),
-                        label: 'Report eatery information',
-                        interactions: widget.interactions,
-                      ),
+                    CatalogDetailsHeader(area: target.area),
+                    const Divider(color: AppTheme.border, height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const CatalogDetailsBack(),
+                        if (eatery != null)
+                          CatalogReportButton(
+                            target: CommunityReportTarget.eatery(eatery.id),
+                            label: 'Report eatery information',
+                            interactions: widget.interactions,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    if (eatery == null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: _catalog.catalogLoading
+                            ? const Center(child: CircularProgressIndicator())
+                            : Text(
+                                _catalog.error != null
+                                    ? 'Could not load the eatery catalog.'
+                                    : id != null || meal == null
+                                    ? 'This eatery could not be found.'
+                                    : 'Could not find a unique eatery for ${meal.name}.',
+                                textAlign: TextAlign.center,
+                              ),
+                      )
+                    else
+                      ..._details(context, eatery),
                   ],
                 ),
-                if (eatery == null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 28),
-                    child: _catalog.catalogLoading
-                        ? const Center(child: CircularProgressIndicator())
-                        : Text(
-                            _catalog.error != null
-                                ? 'Could not load the eatery catalog.'
-                                : id != null || meal == null
-                                ? 'This eatery could not be found.'
-                                : 'Could not find a unique eatery for ${meal.name}.',
-                            textAlign: TextAlign.center,
-                          ),
-                  )
-                else
-                  ..._details(context, eatery),
-              ],
+              ),
             ),
           ),
         ),
       );
     },
+  );
+
+  Widget _pill(String text, {required bool highlighted}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    decoration: BoxDecoration(
+      color: highlighted ? AppTheme.peachBg : AppTheme.background,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(
+        color: highlighted ? AppTheme.primaryOrange : AppTheme.border,
+      ),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w700,
+        color: highlighted ? CommunityTheme.action : AppTheme.textPrimary,
+      ),
+    ),
+  );
+
+  Widget _buildHero(
+    BuildContext context,
+    Carinderia eatery,
+    double startingPrice,
+    List<String> amenities,
+    Uri? destination,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              'EATERY DETAILS',
+              if (eatery.walkingMinutes > 0)
+                '${eatery.walkingMinutes} MIN WALK',
+            ].join(' · '),
+            style: const TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+              color: CommunityTheme.action,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            eatery.name,
+            style: const TextStyle(
+              fontSize: 28,
+              height: 1.1,
+              letterSpacing: -0.6,
+              fontWeight: FontWeight.w800,
+              color: CommunityTheme.ink,
+            ),
+          ),
+          if (eatery.address case final address? when address.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              address,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _pill(
+                ReviewRatingScope.eatery(context, eatery.id),
+                highlighted: false,
+              ),
+              if (startingPrice > 0)
+                _pill(
+                  'From ₱${startingPrice.toStringAsFixed(startingPrice % 1 == 0 ? 0 : 2)}',
+                  highlighted: true,
+                ),
+            ],
+          ),
+          if (amenities.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final perk in amenities)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.secondaryGreen,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      perk,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.greenText,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: destination == null
+                ? null
+                : () => _openDirections(destination),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.primaryOrange,
+              foregroundColor: Colors.white,
+              minimumSize: const Size.fromHeight(AppTheme.buttonHeight),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            icon: const Icon(Icons.map_outlined, size: 19),
+            label: const Text('Get directions'),
+          ),
+          if (destination == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Directions unavailable for this eatery.',
+                style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabs() => Row(
+    children: [
+      for (var index = 0; index < _tabs.length; index++) ...[
+        if (index > 0) const SizedBox(width: 8),
+        Expanded(
+          child: Semantics(
+            selected: _selectedTab == index,
+            button: true,
+            child: GestureDetector(
+              onTap: () => setState(() => _selectedTab = index),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                padding: const EdgeInsets.symmetric(vertical: 11),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _selectedTab == index
+                      ? AppTheme.peachBg
+                      : AppTheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: _selectedTab == index
+                        ? AppTheme.primaryOrange
+                        : AppTheme.border,
+                  ),
+                ),
+                child: Text(
+                  _tabs[index],
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: _selectedTab == index
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ],
   );
 
   List<Widget> _details(BuildContext context, Carinderia eatery) {
@@ -184,119 +380,10 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
         .where((perk) => perk.trim().isNotEmpty)
         .toList();
     return [
-      Text(
-        [
-          'Eatery details',
-          if (eatery.walkingMinutes > 0) '${eatery.walkingMinutes} min walk',
-        ].join(' · '),
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: CommunityTheme.action,
-        ),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        eatery.name,
-        style: const TextStyle(
-          fontSize: 28,
-          fontWeight: FontWeight.w800,
-          color: CommunityTheme.ink,
-        ),
-      ),
-      if (eatery.address case final address? when address.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        Text(address, style: const TextStyle(color: AppTheme.textSecondary)),
-      ],
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-          Text(
-            ReviewRatingScope.eatery(context, eatery.id),
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          if (startingPrice > 0)
-            Text(
-              'From ₱${startingPrice.toStringAsFixed(startingPrice % 1 == 0 ? 0 : 2)}',
-            ),
-        ],
-      ),
-      if (amenities.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 12,
-          runSpacing: 4,
-          children: [
-            for (final perk in amenities)
-              Text(
-                perk,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.greenText,
-                ),
-              ),
-          ],
-        ),
-      ],
-      const SizedBox(height: 16),
-      FilledButton.icon(
-        onPressed: destination == null
-            ? null
-            : () => _openDirections(destination),
-        style: FilledButton.styleFrom(
-          backgroundColor: CommunityTheme.ink,
-          foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(AppTheme.buttonHeight),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        icon: const Icon(Icons.map_outlined, size: 19),
-        label: const Text('Get directions'),
-      ),
-      if (destination == null)
-        const Padding(
-          padding: EdgeInsets.only(top: 5),
-          child: Text(
-            'Directions unavailable for this eatery.',
-            style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-          ),
-        ),
-      const SizedBox(height: 14),
-      Row(
-        children: [
-          for (var index = 0; index < _tabs.length; index++)
-            Expanded(
-              child: Semantics(
-                selected: _selectedTab == index,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        width: _selectedTab == index ? 2 : 1,
-                        color: _selectedTab == index
-                            ? CommunityTheme.brand
-                            : AppTheme.border,
-                      ),
-                    ),
-                  ),
-                  child: TextButton(
-                    onPressed: () => setState(() => _selectedTab = index),
-                    style: TextButton.styleFrom(
-                      foregroundColor: _selectedTab == index
-                          ? CommunityTheme.action
-                          : AppTheme.textSecondary,
-                    ),
-                    child: Text(_tabs[index]),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-      const SizedBox(height: 16),
+      _buildHero(context, eatery, startingPrice, amenities, destination),
+      const SizedBox(height: 18),
+      _buildTabs(),
+      const SizedBox(height: 18),
       if (_selectedTab == 0) ...[
         ..._menu(menu),
       ] else if (_selectedTab == 1) ...[
@@ -314,7 +401,10 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
               style: TextButton.styleFrom(
                 foregroundColor: CommunityTheme.action,
               ),
-              child: const Text('Write a review'),
+              child: const Text(
+                'Write a review',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -346,7 +436,7 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
       (item) => !item.isCompleteMeal && !item.isSnackOrSide,
     );
     return [
-      ..._menuSection('Complete meals', complete),
+      ..._menuSection('Complete meals', complete, showEmpty: true),
       if (snacks.isNotEmpty) ..._menuSection('Snacks & sides', snacks),
       if (other.isNotEmpty) ..._menuSection('Other menu items', other),
       const Text('Menu photos', style: _sectionStyle),
@@ -358,24 +448,34 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
     ];
   }
 
-  List<Widget> _menuSection(String title, Iterable<FoodItem> items) => [
+  List<Widget> _menuSection(
+    String title,
+    Iterable<FoodItem> items, {
+    bool showEmpty = false,
+  }) => [
     Text(title, style: _sectionStyle),
-    const SizedBox(height: 10),
-    if (items.isEmpty)
+    const SizedBox(height: 4),
+    if (items.isEmpty && showEmpty)
       const Padding(
-        padding: EdgeInsets.only(bottom: 14),
-        child: Text('No complete meals listed yet.'),
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Text(
+          'No complete meals listed yet.',
+          style: TextStyle(color: AppTheme.textSecondary),
+        ),
       ),
     for (final meal in items) EateryMenuCard(food: meal),
+    const SizedBox(height: 22),
   ];
 }
 
 const _sectionStyle = TextStyle(
-  fontSize: 17,
+  fontSize: 19,
+  letterSpacing: -0.3,
   fontWeight: FontWeight.w800,
   color: CommunityTheme.ink,
 );
 
+/// Menu row: same look as the meal rows on Home.
 class EateryMenuCard extends StatelessWidget {
   const EateryMenuCard({super.key, required this.food});
 
@@ -383,57 +483,73 @@ class EateryMenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: AppTheme.border),
-      borderRadius: BorderRadius.circular(16),
+    padding: const EdgeInsets.symmetric(vertical: 14),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: AppTheme.border)),
     ),
     child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox.square(
-          dimension: 90,
+          dimension: 76,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: FoodPhoto(food: food, iconSize: 26),
+            borderRadius: BorderRadius.circular(14),
+            child: FoodPhoto(food: food, iconSize: 24),
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                food.name,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: CommunityTheme.ink,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      food.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                        color: CommunityTheme.ink,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    food.price > 0 ? '₱${food.price}' : '—',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: CommunityTheme.action,
+                    ),
+                  ),
+                ],
               ),
+              const SizedBox(height: 3),
               Text(
-                food.price > 0 ? '₱${food.price}' : 'Price unavailable',
+                food.price > 0
+                    ? ReviewRatingScope.meal(context, food.id)
+                    : 'Price unavailable',
                 style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: CommunityTheme.action,
-                ),
-              ),
-              Text(
-                ReviewRatingScope.meal(context, food.id),
-                style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   color: AppTheme.textSecondary,
                 ),
               ),
-              if (food.perk.trim().isNotEmpty)
+              if (food.perk.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
                 Text(
                   food.perk,
                   style: const TextStyle(
                     fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: AppTheme.greenText,
                   ),
                 ),
+              ],
             ],
           ),
         ),
