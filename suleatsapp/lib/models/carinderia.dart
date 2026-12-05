@@ -11,6 +11,7 @@ class Carinderia {
   final List<String> perks;
   final String? address;
   final String? directionsUrl;
+  final String? imageUrl;
 
   const Carinderia({
     required this.id,
@@ -22,10 +23,64 @@ class Carinderia {
     required this.perks,
     this.address,
     this.directionsUrl,
+    this.imageUrl,
   }) : _listedStartingPrice = startingPrice;
+
+  static const Map<String, String> _localAssetById = {
+    'carinderia_ni_angelica': 'assets/images/Carinderia ni Angelica.png',
+    'carola_kitchenette': 'assets/images/Carola Kitchenette.png',
+    'chowpoint': 'assets/images/Chowpoint.jfif',
+    'hadouken': 'assets/images/Hadouken.png',
+    'ilars_tapsilogan': "assets/images/Ilar's Tapsilogan.png",
+    'j_allens': "assets/images/J. Allen's Carinderia.png",
+    'janets_carinderia': "assets/images/Janet's Carinderia.png",
+    'lovelite': 'assets/images/Lovelite.png',
+    'mms_eatery': 'assets/images/M&M Eatery.png',
+    'mang_tootz': 'assets/images/Mang Tootz Food House.png',
+    'pcampa_ihaw': 'assets/images/P. Campa Ihaw Lane.jpg',
+    'rapraps_eatery': "assets/images/Raprap's Eatery.png",
+    'tigers_den': "assets/images/Tiger's Den.jpg",
+  };
+
+  static const Map<String, String> _localAssetByName = {
+    'carinderia ni angelica': 'assets/images/Carinderia ni Angelica.png',
+    'carola kitchenette': 'assets/images/Carola Kitchenette.png',
+    'chowpoint': 'assets/images/Chowpoint.jfif',
+    'hadouken': 'assets/images/Hadouken.png',
+    "ilar's tapsilogan": "assets/images/Ilar's Tapsilogan.png",
+    "j. allen's carinderia": "assets/images/J. Allen's Carinderia.png",
+    "janet's carinderia": "assets/images/Janet's Carinderia.png",
+    'lovelite': 'assets/images/Lovelite.png',
+    "m&m's eatery": 'assets/images/M&M Eatery.png',
+    'm&m eatery': 'assets/images/M&M Eatery.png',
+    'mang tootz food house': 'assets/images/Mang Tootz Food House.png',
+    'p. campa ihaw lane': 'assets/images/P. Campa Ihaw Lane.jpg',
+    "raprap's eatery": "assets/images/Raprap's Eatery.png",
+    "tiger's den": "assets/images/Tiger's Den.jpg",
+  };
+
+  static String? localAssetFor({String? id, String? name}) {
+    if (id != null && id.trim().isNotEmpty) {
+      final byId = _localAssetById[id.trim()];
+      if (byId != null) return byId;
+    }
+    if (name != null && name.trim().isNotEmpty) {
+      final byName = _localAssetByName[normalizeName(name)];
+      if (byName != null) return byName;
+    }
+    return null;
+  }
+
+  /// Uses Firestore `imageUrl` if set; otherwise falls back to `assets/images/`.
+  String? get resolvedImage {
+    final remote = imageUrl?.trim();
+    if (remote != null && remote.isNotEmpty) return remote;
+    return localAssetFor(id: id, name: name);
+  }
 
   factory Carinderia.fromMap(String id, Map<String, dynamic> m) {
     final rawPerks = (m['perks'] as List<dynamic>?) ?? const [];
+    final rawImage = m['imageUrl'] ?? m['photoUrl'] ?? m['image'];
     return Carinderia(
       id: id,
       name: (m['name'] ?? '') as String,
@@ -37,6 +92,9 @@ class Carinderia {
       address: m['address'] is String ? (m['address'] as String).trim() : null,
       directionsUrl: m['directionsUrl'] is String
           ? m['directionsUrl'] as String
+          : null,
+      imageUrl: rawImage is String && rawImage.trim().isNotEmpty
+          ? rawImage.trim()
           : null,
     );
   }
@@ -50,6 +108,7 @@ class Carinderia {
     'perks': perks,
     if (address != null) 'address': address,
     if (directionsUrl != null) 'directionsUrl': directionsUrl,
+    if (imageUrl != null) 'imageUrl': imageUrl,
   };
 
   static String normalizeName(String value) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/carinderia.dart';
 import '../models/food.dart';
 import '../services/community_interactions.dart';
 import '../services/food_service.dart';
@@ -29,6 +30,47 @@ class MealBuilderScreen extends StatefulWidget {
 class _MealBuilderScreenState extends State<MealBuilderScreen> {
   String? _selectedArea;
   int _navIndex = 0;
+
+  String? _eateryImageSourceFor(FoodItem meal, FoodService catalog) {
+    final eatery = (meal.carinderiaId == null
+            ? null
+            : catalog.findCarinderiaById(meal.carinderiaId!)) ??
+        catalog.findCarinderiaByName(meal.carinderiaName);
+
+    if (eatery != null) {
+      return eatery.resolvedImage;
+    }
+
+    for (final candidate in catalog.carinderias) {
+      if (candidate.meals.any((m) => m.id == meal.id)) {
+        return candidate.resolvedImage;
+      }
+    }
+
+    return Carinderia.localAssetFor(
+      id: meal.carinderiaId,
+      name: meal.carinderiaName,
+    );
+  }
+
+  Widget _buildEateryPhoto(FoodItem item, FoodService catalog) {
+    final source = _eateryImageSourceFor(item, catalog)?.trim() ?? '';
+    if (source.isEmpty) {
+      return FoodPhoto(food: item, iconSize: 40);
+    }
+
+    final ImageProvider provider =
+        source.startsWith('http://') || source.startsWith('https://')
+            ? NetworkImage(source)
+            : AssetImage(source);
+
+    return Image(
+      image: provider,
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => FoodPhoto(food: item, iconSize: 40),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +154,7 @@ class _MealBuilderScreenState extends State<MealBuilderScreen> {
                   aspectRatio: 16 / 9,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(18),
-                    child: FoodPhoto(food: item, iconSize: 40),
+                    child: _buildEateryPhoto(item, catalog),
                   ),
                 ),
               ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-
+import '../models/carinderia.dart';
 import '../models/catalog_filters.dart';
 import '../models/food.dart';
 import '../services/food_service.dart';
@@ -22,6 +22,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const int _minBudget = 50;
   static const int _maxBudget = 150;
+  static const int _maxHomeMeals = 5;
 
   int _budget = 100;
   String _selectedArea = 'UST Area';
@@ -127,9 +128,38 @@ class _HomeScreenState extends State<HomeScreen> {
     return mealPerk.isEmpty ? const [] : [mealPerk];
   }
 
-  /// Hook for the meal photo. Return the same image the eatery details
-  /// screen uses, e.g. NetworkImage(meal.imageUrl) or AssetImage(meal.image).
-  ImageProvider? _photoFor(FoodItem meal) => null;
+  String? _eateryImageSourceFor(FoodItem meal) {
+    final catalog = FoodService.instance;
+    final eatery = (meal.carinderiaId == null
+            ? null
+            : catalog.findCarinderiaById(meal.carinderiaId!)) ??
+        catalog.findCarinderiaByName(meal.carinderiaName);
+
+    if (eatery != null) {
+      return eatery.resolvedImage;
+    }
+
+    for (final item in catalog.carinderias) {
+      if (item.meals.any((m) => m.id == meal.id)) {
+        return item.resolvedImage;
+      }
+    }
+
+    return Carinderia.localAssetFor(
+      id: meal.carinderiaId,
+      name: meal.carinderiaName,
+    );
+  }
+
+  /// Returns the carinderia photo (network URL or local asset) for this meal.
+  ImageProvider? _photoFor(FoodItem meal) {
+    final source = _eateryImageSourceFor(meal)?.trim() ?? '';
+    if (source.isEmpty) return null;
+    if (source.startsWith('http://') || source.startsWith('https://')) {
+      return NetworkImage(source);
+    }
+    return AssetImage(source);
+  }
 
   // DIET FILTER (unchanged logic)
 
@@ -261,8 +291,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildBudgetCard(List<FoodItem> meals) {
     final fitCount =
         meals.where((m) => m.price > 0 && m.price <= _budget).length;
-    final sliderValue =
-        _budget.clamp(_minBudget, _maxBudget).toDouble();
+    final sliderValue = _budget.clamp(_minBudget, _maxBudget).toDouble();
 
     return Container(
       width: double.infinity,
@@ -544,11 +573,12 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // MEAL LIST (menu-board rows)
+  // MEAL LIST (menu-board rows, capped to 5 cards)
 
   Widget _buildMealList(List<FoodItem> meals, double availableWidth) {
     if (meals.isEmpty) return _buildEmptyMeals();
 
+    final visibleMeals = meals.take(_maxHomeMeals).toList();
     final eateries = _eateryNames;
     const gap = 24.0;
     final columns = availableWidth >= 760 ? 2 : 1;
@@ -557,7 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Wrap(
       spacing: gap,
-      children: meals.map((meal) {
+      children: visibleMeals.map((meal) {
         return SizedBox(
           width: rowWidth,
           child: _MealRow(
@@ -793,12 +823,15 @@ class _MealRow extends StatelessWidget {
   static const double _photoSize = 76;
 
   Widget _fallback() {
-    final name = meal.name.trim();
+    final label = (eateryName?.trim().isNotEmpty == true
+            ? eateryName!
+            : meal.name)
+        .trim();
     return Container(
       color: AppTheme.peachBg,
       alignment: Alignment.center,
       child: Text(
-        name.isEmpty ? '?' : name[0].toUpperCase(),
+        label.isEmpty ? '?' : label[0].toUpperCase(),
         style: const TextStyle(
           fontSize: 24,
           fontWeight: FontWeight.w800,
@@ -942,7 +975,7 @@ class _MealRow extends StatelessWidget {
   }
 }
 
-// FILTER PILL 
+// FILTER PILL
 
 class _FilterPill extends StatelessWidget {
   final String label;

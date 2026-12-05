@@ -22,9 +22,28 @@ class SulEatsHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(headerHeight);
 
+  void _goHome(BuildContext context) {
+    final route = ModalRoute.of(context);
+    final currentRoute = route?.settings.name;
+    if (currentRoute == '/home' ||
+        (currentRoute == '/' && (route?.isFirst ?? false))) {
+      return;
+    }
+
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.popUntil(
+        (r) => r.isFirst || r.settings.name == '/home',
+      );
+    } else {
+      navigator.pushReplacementNamed('/home');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final horizontalPadding = MediaQuery.sizeOf(context).width < 600 ? 16.0 : 24.0;
+    final horizontalPadding =
+        MediaQuery.sizeOf(context).width < 600 ? 16.0 : 24.0;
 
     return Material(
       color: AppTheme.surface,
@@ -44,60 +63,33 @@ class SulEatsHeader extends StatelessWidget implements PreferredSizeWidget {
                 padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                 child: Row(
                   children: [
-                    Image.asset(
-                      'assets/logo/logo_name.png',
-                      height: 36,
-                      fit: BoxFit.contain,
-                      semanticLabel: 'SulEats',
+                    Tooltip(
+                      message: 'Back to Home',
+                      child: InkWell(
+                        onTap: () => _goHome(context),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 2,
+                            horizontal: 2,
+                          ),
+                          child: Image.asset(
+                            'assets/logo/logo_name.png',
+                            height: 36,
+                            fit: BoxFit.contain,
+                            semanticLabel: 'SulEats, go to home screen',
+                          ),
+                        ),
+                      ),
                     ),
-                    const Spacer(),
-                    trailing ?? _LocationPill(
-                      label: locationLabel,
-                      onTap: onLocationTap,
-                    ),
+                    if (trailing != null) ...[
+                      const Spacer(),
+                      trailing!,
+                    ],
                   ],
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LocationPill extends StatelessWidget {
-  const _LocationPill({required this.label, this.onTap});
-
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppTheme.background,
-      borderRadius: BorderRadius.circular(24),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(24),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.location_on_outlined, size: 17, color: AppTheme.primaryOrange),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 3),
-              const Icon(Icons.keyboard_arrow_down, size: 18, color: AppTheme.textSecondary),
-            ],
           ),
         ),
       ),

@@ -5,59 +5,44 @@ import '../theme/community_theme.dart';
 class CatalogDetailsHeader extends StatelessWidget {
   const CatalogDetailsHeader({
     super.key,
-    required this.area,
+    this.area,
     this.onAreaChanged,
   });
 
-  final String area;
+  final String? area;
   final ValueChanged<String>? onAreaChanged;
 
-  Widget _areaLabel(String label) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      const Icon(
-        Icons.location_on_outlined,
-        size: 16,
-        color: CommunityTheme.action,
-      ),
-      const SizedBox(width: 4),
-      Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
-    ],
-  );
+  void _goHome(BuildContext context) {
+    final currentRoute = ModalRoute.of(context)?.settings.name;
+    if (currentRoute == '/home') return;
+
+    final navigator = Navigator.of(context);
+    if (navigator.canPop()) {
+      navigator.popUntil(
+        (route) => route.isFirst || route.settings.name == '/home',
+      );
+    } else {
+      navigator.pushReplacementNamed('/home');
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Image.asset(
-        'assets/logo/logo_name.png',
-        height: 36,
-        semanticLabel: 'SulEats',
-      ),
-      const SizedBox(width: 12),
-      Flexible(
-        child: onAreaChanged == null
-            ? _areaLabel(area)
-            : DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: area,
-                  icon: const Icon(Icons.keyboard_arrow_down, size: 18),
-                  items: [
-                    for (final item in {
-                      area,
-                      'UST Area',
-                      'Dapitan',
-                      'España Blvd',
-                      'P. Noval',
-                      'Lacson Ave',
-                    })
-                      DropdownMenuItem(value: item, child: _areaLabel(item)),
-                  ],
-                  onChanged: (value) {
-                    if (value != null) onAreaChanged!(value);
-                  },
-                ),
-              ),
+      Tooltip(
+        message: 'Back to Home',
+        child: InkWell(
+          onTap: () => _goHome(context),
+          borderRadius: BorderRadius.circular(8),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+            child: Image.asset(
+              'assets/logo/logo_name.png',
+              height: 36,
+              semanticLabel: 'SulEats, go to home screen',
+            ),
+          ),
+        ),
       ),
     ],
   );
