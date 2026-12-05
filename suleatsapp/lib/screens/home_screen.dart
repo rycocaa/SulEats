@@ -66,15 +66,33 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Foodie';
   }
 
-  // FILTERED MEALS (unchanged logic)
+  // FILTERED MEALS
 
   List<FoodItem> get _filteredMeals {
+    final catalog = FoodService.instance;
     final ratings = _filters.sort == MealSort.highestRated
         ? ReviewRatingScope.ratingsOf(context)
         : null;
 
+    final matchingMeals = catalog.foods.where((meal) {
+      if (!_filters.matchesMeal(meal, matchMealPerks: false)) return false;
+
+      if (_filters.perks.isNotEmpty) {
+        final eatery = (meal.carinderiaId == null
+                ? null
+                : catalog.findCarinderiaById(meal.carinderiaId!)) ??
+            catalog.findCarinderiaByName(meal.carinderiaName);
+
+        if (eatery == null || !_filters.matchesPerks(eatery.perks)) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
     return _filters.order(
-      FoodService.instance.foods.where((meal) => _filters.matchesMeal(meal)),
+      matchingMeals,
       price: (meal) => meal.price > 0 ? meal.price : null,
       rating: (meal) => ratings?.meal(meal.id).average,
     );
@@ -89,6 +107,24 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     return names;
+  }
+
+  List<String> _perksForMeal(FoodItem meal) {
+    final catalog = FoodService.instance;
+    final eatery = (meal.carinderiaId == null
+            ? null
+            : catalog.findCarinderiaById(meal.carinderiaId!)) ??
+        catalog.findCarinderiaByName(meal.carinderiaName);
+    final eateryPerks = eatery?.perks
+            .map((perk) => perk.trim())
+            .where((perk) => perk.isNotEmpty)
+            .toList() ??
+        const <String>[];
+
+    if (eateryPerks.isNotEmpty) return eateryPerks;
+
+    final mealPerk = meal.perk.trim();
+    return mealPerk.isEmpty ? const [] : [mealPerk];
   }
 
   /// Hook for the meal photo. Return the same image the eatery details
@@ -527,6 +563,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: _MealRow(
             meal: meal,
             eateryName: eateries[meal.id],
+            perks: _perksForMeal(meal),
             image: _photoFor(meal),
             budget: _budget,
             onTap: () => _openMeal(meal),
@@ -739,6 +776,7 @@ class _QuickLink extends StatelessWidget {
 class _MealRow extends StatelessWidget {
   final FoodItem meal;
   final String? eateryName;
+  final List<String> perks;
   final int budget;
   final ImageProvider? image;
   final VoidCallback onTap;
@@ -746,6 +784,7 @@ class _MealRow extends StatelessWidget {
   const _MealRow({
     required this.meal,
     required this.eateryName,
+    required this.perks,
     required this.budget,
     required this.onTap,
     this.image,
@@ -851,6 +890,19 @@ class _MealRow extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (perks.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      perks.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.greenText,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(3),
@@ -890,7 +942,7 @@ class _MealRow extends StatelessWidget {
   }
 }
 
-// FILTER PILL (unchanged)
+// FILTER PILL 
 
 class _FilterPill extends StatelessWidget {
   final String label;

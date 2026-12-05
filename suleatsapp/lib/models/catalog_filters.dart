@@ -74,10 +74,10 @@ class CatalogFilters {
       (!matchMealPerks || perks.every((perk) => perk.matches(meal.perk)));
 
   bool matchesPerks(Iterable<String> available, {bool requireAny = false}) =>
-      (!requireAny ||
-          CatalogPerk.values.any((perk) => available.any(perk.matches))) &&
-      perks.every((perk) => available.any(perk.matches));
-
+    (!requireAny ||
+        CatalogPerk.values.any((perk) => available.any(perk.matches))) &&
+    (perks.isEmpty || perks.any((perk) => available.any(perk.matches)));
+    
   List<T> order<T>(
     Iterable<T> matches, {
     required num? Function(T) price,
