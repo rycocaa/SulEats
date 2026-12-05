@@ -1,20 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
-import '../theme/community_theme.dart';
 
 class BudgetInputCard extends StatefulWidget {
   final int selectedBudget;
   final ValueChanged<int> onBudgetChanged;
   final VoidCallback onFindMeals;
-  final bool mealResults;
+  final String heading;
 
   const BudgetInputCard({
     super.key,
     required this.selectedBudget,
     required this.onBudgetChanged,
     required this.onFindMeals,
-    this.mealResults = false,
+    this.heading = "What's your budget today?",
   });
 
   @override
@@ -61,22 +60,15 @@ class _BudgetInputCardState extends State<BudgetInputCard> {
 
   @override
   Widget build(BuildContext context) {
-    final color = widget.mealResults
-        ? CommunityTheme.brand
-        : AppTheme.primaryOrange;
-    final ink = widget.mealResults ? CommunityTheme.ink : Colors.white;
-    final amountStyle = _amountStyle.copyWith(color: ink);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(widget.mealResults ? 16 : 20),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(
-          widget.mealResults ? 20 : AppTheme.cardRadius,
-        ),
+        color: AppTheme.primaryOrange,
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
         boxShadow: [
           BoxShadow(
-            color: color.withValues(alpha: 0.22),
+            color: AppTheme.primaryOrange.withValues(alpha: 0.22),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -86,11 +78,9 @@ class _BudgetInputCardState extends State<BudgetInputCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            widget.mealResults
-                ? 'Your meal budget'
-                : "What's your budget today?",
-            style: TextStyle(
-              color: ink,
+            widget.heading,
+            style: const TextStyle(
+              color: Colors.white,
               fontSize: 15,
               fontWeight: FontWeight.w500,
             ),
@@ -112,14 +102,14 @@ class _BudgetInputCardState extends State<BudgetInputCard> {
               }),
             ],
             onChanged: (text) => _updateBudget(int.tryParse(text)),
-            style: amountStyle,
-            cursorColor: ink,
+            style: _amountStyle,
+            cursorColor: Colors.white,
             decoration: InputDecoration(
               prefixText: '₱ ',
-              prefixStyle: amountStyle,
+              prefixStyle: _amountStyle,
               hintText: 'Enter amount',
               hintStyle: TextStyle(
-                color: ink.withValues(alpha: 0.8),
+                color: Colors.white.withValues(alpha: 0.8),
                 fontSize: 20,
               ),
               isDense: true,
@@ -171,10 +161,8 @@ class _BudgetInputCardState extends State<BudgetInputCard> {
                         '₱$amount',
                         style: TextStyle(
                           color: isSelected
-                              ? (widget.mealResults
-                                    ? CommunityTheme.action
-                                    : AppTheme.primaryOrange)
-                              : ink,
+                              ? AppTheme.primaryOrange
+                              : Colors.white,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                         ),

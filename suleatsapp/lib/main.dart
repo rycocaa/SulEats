@@ -11,6 +11,7 @@ import 'screens/price_updates_screen.dart';
 import 'screens/meal_builder_screen.dart';
 import 'theme/app_theme.dart';
 import 'screens/nearby_screen.dart';
+import 'screens/sulit_perks_screen.dart';
 import 'services/food_service.dart';
 import 'screens/community_screen.dart';
 import 'widgets/review_rating_scope.dart';
@@ -60,9 +61,17 @@ class SulEatsApp extends StatelessWidget {
       routes: {
         '/home': (_) => const HomeScreen(),
         '/signup': (_) => const SignupScreen(),
-        '/nearby': (context) => NearbyScreen(
-          perksFocused: ModalRoute.of(context)?.settings.arguments == 'perks',
-        ),
+        '/nearby': (context) {
+          final entry = ModalRoute.of(context)?.settings.arguments;
+          return NearbyScreen(
+            perksFocused: entry == 'perks',
+            startInDirectory: entry == 'directory',
+          );
+        },
+        '/sulit-perks': (context) {
+          final area = ModalRoute.of(context)?.settings.arguments;
+          return SulitPerksScreen(area: area is String ? area : 'UST Area');
+        },
         '/community': (_) => const CommunityScreen(),
         '/profile': (_) => const ProfileScreen(),
         '/my-price-updates': (_) => const PriceUpdatesScreen(),

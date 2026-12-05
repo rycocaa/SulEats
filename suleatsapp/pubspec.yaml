@@ -63,6 +63,7 @@ flutter:
   assets:
     - assets/logo/logo_name.png
     - assets/logo/logo_only.png
+    - assets/onboarding/eatery-stall.png
     - assets/fonts/plus_jakarta_sans/OFL.txt
   fonts:
     - family: Plus Jakarta Sans

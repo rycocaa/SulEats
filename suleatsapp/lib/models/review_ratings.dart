@@ -5,6 +5,8 @@ class ReviewRating {
   final int total;
   final int count;
 
+  double? get average => count == 0 ? null : total / count;
+
   ReviewRating add(int stars) => ReviewRating(total + stars, count + 1);
   String get label => count == 0
       ? 'No reviews yet'

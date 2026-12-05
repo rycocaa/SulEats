@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import '../models/catalog_filters.dart';
 import '../models/food.dart';
 import '../services/food_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/budget_input.dart';
+import '../widgets/catalog_filter_sheet.dart';
+import '../widgets/home_discovery_card.dart';
 import '../widgets/meal_find_card.dart';
+import '../widgets/review_rating_scope.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'meal_results_screen.dart';
 
@@ -21,8 +25,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _selectedArea = 'UST Area';
 
-  String _selectedFilter = 'All meals';
+  CatalogFilters _filters = const CatalogFilters();
   bool _hasChosenFilter = false;
+  bool _hasAppliedMoreFilters = false;
 
   @override
   void initState() {
@@ -69,17 +74,24 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   List<FoodItem> get _filteredMeals {
-    final filters = _mealDiets;
-    return FoodService.instance.foods
-        .where((meal) => filters.every((diet) => diet.accepts(meal)))
-        .toList();
+    final ratings = _filters.sort == MealSort.highestRated
+        ? ReviewRatingScope.ratingsOf(context)
+        : null;
+    return _filters.order(
+      FoodService.instance.foods.where((meal) => _filters.matchesMeal(meal)),
+      price: (meal) => meal.price > 0 ? meal.price : null,
+      rating: (meal) => ratings?.meal(meal.id).average,
+    );
   }
 
-  Set<MealDiet> get _mealDiets =>
-      MealDiet.values.where((diet) => diet.label == _selectedFilter).toSet();
-
-  void _selectFilter(String value) => setState(() {
-    _selectedFilter = value;
+  void _selectDiet(MealDiet? diet) => setState(() {
+    final selections = {..._filters.dietary};
+    if (diet == null) {
+      selections.clear();
+    } else if (!selections.remove(diet)) {
+      selections.add(diet);
+    }
+    _filters = _filters.copyWith(dietary: selections);
     _hasChosenFilter = true;
   });
 
@@ -159,76 +171,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showMoreFiltersSheet() {
-    showModalBottomSheet(
-      context: context,
-
-      backgroundColor: AppTheme.surface,
-
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppTheme.cardRadius),
-        ),
-      ),
-
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppTheme.screenPadding),
-
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-
-            crossAxisAlignment: CrossAxisAlignment.start,
-
-            children: [
-              const Text(
-                'More Filters',
-
-                style: TextStyle(
-                  fontSize: 18,
-
-                  fontWeight: FontWeight.w700,
-
-                  color: AppTheme.textPrimary,
-                ),
-              ),
-
-              const SizedBox(height: 12),
-
-              const Text(
-                'Additional dietary, perk, and distance filters can be configured here.',
-
-                style: TextStyle(color: AppTheme.textSecondary),
-              ),
-
-              const SizedBox(height: 16),
-
-              SizedBox(
-                width: double.infinity,
-
-                height: AppTheme.buttonHeight,
-
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryOrange,
-
-                    foregroundColor: Colors.white,
-                  ),
-
-                  onPressed: () => Navigator.pop(context),
-
-                  child: const Text(
-                    'Apply',
-
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+  Future<void> _showMoreFiltersSheet() async {
+    final chosen = await showCatalogFilterSheet(
+      context,
+      initial: _filters,
+      homeBudget: _budget,
+      prefillBudget: !_hasAppliedMoreFilters,
     );
+    if (!mounted || chosen == null) return;
+    setState(() {
+      _filters = chosen;
+      _hasChosenFilter = true;
+      _hasAppliedMoreFilters = true;
+    });
   }
 
   @override
@@ -387,7 +342,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 arguments: MealResultsArguments(
                   _budget,
                   area: _selectedArea,
-                  dietary: _hasChosenFilter ? _mealDiets : null,
+                  filters: _hasChosenFilter ? _filters : null,
                   onBudgetApplied: (value) {
                     if (mounted) setState(() => _budget = value);
                   },
@@ -397,51 +352,38 @@ class _HomeScreenState extends State<HomeScreen> {
 
             const SizedBox(height: 18),
 
-            // Two Promo Feature Cards
-            Row(
-              children: [
-                Expanded(
-                  child: _FeaturePromoCard(
-                    title: 'Kainan nearby',
-
-                    subtitle: 'Affordable places near you',
-
-                    backgroundColor: AppTheme.cardYellow,
-
-                    textColor: AppTheme.textPrimary,
-
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=600&q=80',
-
-                    onTap: () => Navigator.pushNamed(context, '/nearby'),
-                  ),
-                ),
-
-                const SizedBox(width: 12),
-
-                Expanded(
-                  child: _FeaturePromoCard(
-                    title: 'Sulit perks',
-
-                    subtitle: 'Free soup, water & more',
-
-                    backgroundColor: AppTheme.cardRust,
-
-                    textColor: Colors.white,
-
-                    imageUrl:
-                        'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=600&q=80',
-
-                    onTap: () => Navigator.pushNamed(
-                      context,
-
-                      '/nearby',
-
-                      arguments: 'perks',
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: HomeDiscoveryCard(
+                      title: 'Kainan nearby',
+                      subtitle: 'Affordable eats near you',
+                      action: 'Explore',
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        '/nearby',
+                        arguments: 'directory',
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: HomeDiscoveryCard(
+                      title: 'Sulit perks',
+                      subtitle: 'Free soup, water & more',
+                      action: 'View perks',
+                      perks: true,
+                      onTap: () => Navigator.pushNamed(
+                        context,
+                        '/sulit-perks',
+                        arguments: _selectedArea,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
 
             const SizedBox(height: 28),
@@ -509,17 +451,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 _FilterPill(
                   label: 'All meals',
 
-                  isSelected: _selectedFilter == 'All meals',
+                  isSelected: _filters.dietary.isEmpty,
 
-                  onTap: () => _selectFilter('All meals'),
+                  onTap: () => _selectDiet(null),
                 ),
 
                 _FilterPill(
                   label: 'No pork',
 
-                  isSelected: _selectedFilter == 'No pork',
+                  isSelected: _filters.dietary.contains(MealDiet.noPork),
 
-                  onTap: () => _selectFilter('No pork'),
+                  onTap: () => _selectDiet(MealDiet.noPork),
                 ),
 
                 _FilterPill(
@@ -527,9 +469,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   icon: Icons.eco_outlined,
 
-                  isSelected: _selectedFilter == 'Vegetarian-friendly',
+                  isSelected: _filters.dietary.contains(MealDiet.vegetarian),
 
-                  onTap: () => _selectFilter('Vegetarian-friendly'),
+                  onTap: () => _selectDiet(MealDiet.vegetarian),
                 ),
 
                 InkWell(
@@ -570,8 +512,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
             // Meal Cards List
             if (meals.isEmpty)
-              Text(FoodService.instance.foodsLoading ? 'Loading meals…'
-                  : FoodService.instance.foodError != null ? 'Could not load meals.' : 'No matching meals.'),
+              Text(
+                FoodService.instance.foodsLoading
+                    ? 'Loading meals…'
+                    : FoodService.instance.foodError != null
+                    ? 'Could not load meals.'
+                    : _filters.dietary.contains(MealDiet.noSeafood)
+                    ? 'No meals can be confirmed seafood-free.'
+                    : 'No matching meals.',
+              ),
             ...meals.map(
               (meal) => Padding(
                 padding: const EdgeInsets.only(bottom: 16),
@@ -586,7 +535,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     '/meal-builder',
 
-                    arguments: {'food': meal, 'budget': _budget, 'area': _selectedArea},
+                    arguments: {
+                      'food': meal,
+                      'budget': _budget,
+                      'area': _selectedArea,
+                    },
                   ),
                 ),
               ),
@@ -617,143 +570,6 @@ class _HomeScreenState extends State<HomeScreen> {
         currentIndex: 0,
 
         onTap: _onNavTap,
-      ),
-    );
-  }
-}
-
-class _FeaturePromoCard extends StatelessWidget {
-  final String title;
-
-  final String subtitle;
-
-  final Color backgroundColor;
-
-  final Color textColor;
-
-  final String imageUrl;
-
-  final VoidCallback onTap;
-
-  const _FeaturePromoCard({
-    required this.title,
-
-    required this.subtitle,
-
-    required this.backgroundColor,
-
-    required this.textColor,
-
-    required this.imageUrl,
-
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-
-      child: Container(
-        height: 214,
-
-        decoration: BoxDecoration(
-          color: backgroundColor,
-
-          borderRadius: BorderRadius.circular(AppTheme.cardRadius),
-
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.06),
-
-              blurRadius: 10,
-
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-
-        clipBehavior: Clip.antiAlias,
-
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-
-          children: [
-            SizedBox(
-              height: 98,
-
-              width: double.infinity,
-
-              child: Image.network(
-                imageUrl,
-
-                fit: BoxFit.cover,
-
-                errorBuilder: (_, __, ___) => Container(
-                  color: Colors.black12,
-
-                  child: const Icon(Icons.restaurant, color: Colors.white70),
-                ),
-              ),
-            ),
-
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-
-                  children: [
-                    Text(
-                      title,
-
-                      style: TextStyle(
-                        fontSize: 15.5,
-
-                        fontWeight: FontWeight.w800,
-
-                        color: textColor,
-                      ),
-                    ),
-
-                    const SizedBox(height: 4),
-
-                    Text(
-                      subtitle,
-
-                      maxLines: 2,
-
-                      overflow: TextOverflow.ellipsis,
-
-                      style: TextStyle(
-                        fontSize: 12.5,
-
-                        height: 1.3,
-
-                        color: textColor.withOpacity(0.88),
-                      ),
-                    ),
-
-                    const Spacer(),
-
-                    Align(
-                      alignment: Alignment.bottomRight,
-
-                      child: Icon(
-                        Icons.arrow_forward,
-
-                        size: 18,
-
-                        color: textColor,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

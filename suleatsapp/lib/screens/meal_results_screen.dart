@@ -3,47 +3,31 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
-import '../models/food.dart';
+import '../models/catalog_filters.dart';
 import '../services/food_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/community_theme.dart';
 import '../widgets/budget_input.dart';
+import '../widgets/catalog_filter_sheet.dart';
 import '../widgets/meal_find_card.dart';
+import '../widgets/review_rating_scope.dart';
 
-enum MealDiet {
-  noPork('No pork'),
-  vegetarian('Vegetarian-friendly');
-
-  const MealDiet(this.label);
-  final String label;
-
-  bool accepts(FoodItem food) => switch (this) {
-    noPork => !food.hasPork,
-    vegetarian => food.isVegetarianFriendly,
-  };
-}
+export '../models/catalog_filters.dart' show MealDiet;
 
 class MealResultsArguments {
   const MealResultsArguments(
     this.budget, {
     this.dietary,
+    this.filters,
     this.onBudgetApplied,
     this.area = 'UST Area',
   });
 
   final int budget;
   final Set<MealDiet>? dietary;
+  final CatalogFilters? filters;
   final ValueChanged<int>? onBudgetApplied;
   final String area;
-}
-
-enum _MealSort {
-  recommended('Recommended'),
-  lowestPrice('Price: low to high'),
-  highestPrice('Price: high to low');
-
-  const _MealSort(this.label);
-  final String label;
 }
 
 class MealResultsScreen extends StatefulWidget {
@@ -65,8 +49,9 @@ class MealResultsScreen extends StatefulWidget {
 class _MealResultsScreenState extends State<MealResultsScreen> {
   late int _budget = widget.search.budget;
   late int _draftBudget = _budget;
-  late Set<MealDiet> _dietary = {...?widget.search.dietary};
-  _MealSort _sort = _MealSort.recommended;
+  late CatalogFilters _filters =
+      widget.search.filters ??
+      CatalogFilters(dietary: {...?widget.search.dietary});
   bool _loadingDiet = false;
 
   @override
@@ -76,7 +61,11 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
   }
 
   Future<void> _loadDietaryPreferences() async {
-    if (widget.search.dietary != null || Firebase.apps.isEmpty) return;
+    if (widget.search.filters != null ||
+        widget.search.dietary != null ||
+        Firebase.apps.isEmpty) {
+      return;
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
     _loadingDiet = true;
@@ -88,10 +77,12 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                   .get())
               .data();
       if (!mounted) return;
-      _dietary = {
-        if (data?['noPorkDefault'] == true) MealDiet.noPork,
-        if (data?['vegDefault'] == true) MealDiet.vegetarian,
-      };
+      _filters = _filters.copyWith(
+        dietary: {
+          if (data?['noPorkDefault'] == true) MealDiet.noPork,
+          if (data?['vegDefault'] == true) MealDiet.vegetarian,
+        },
+      );
     } on FirebaseException {
       // Results can still be filtered manually if preferences are unavailable.
     } finally {
@@ -100,55 +91,8 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
   }
 
   Future<void> _openFilters() async {
-    final draft = {..._dietary};
-    final chosen = await showModalBottomSheet<Set<MealDiet>>(
-      context: context,
-      backgroundColor: CommunityTheme.background,
-      builder: (context) => SafeArea(
-        child: StatefulBuilder(
-          builder: (context, update) => Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'Filters',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final diet in MealDiet.values)
-                      FilterChip(
-                        label: Text(diet.label),
-                        selected: draft.contains(diet),
-                        showCheckmark: false,
-                        shape: const StadiumBorder(),
-                        selectedColor: CommunityTheme.peach,
-                        onSelected: (selected) => update(() {
-                          if (selected) {
-                            draft.add(diet);
-                          } else {
-                            draft.remove(diet);
-                          }
-                        }),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, draft),
-                  child: const Text('Apply filters'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    if (mounted && chosen != null) setState(() => _dietary = chosen);
+    final chosen = await showCatalogFilterSheet(context, initial: _filters);
+    if (mounted && chosen != null) setState(() => _filters = chosen);
   }
 
   @override
@@ -156,22 +100,16 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
     final catalog = widget.catalog;
     final loading = catalog.foodsLoading || _loadingDiet;
     final error = catalog.foodError;
-    final meals = catalog
-        .foodsWithin(_budget)
-        .where(
-          (food) =>
-              food.isCompleteMeal &&
-              _dietary.every((diet) => diet.accepts(food)),
-        )
-        .toList();
-    switch (_sort) {
-      case _MealSort.recommended:
-        break;
-      case _MealSort.lowestPrice:
-        meals.sort((a, b) => a.price.compareTo(b.price));
-      case _MealSort.highestPrice:
-        meals.sort((a, b) => b.price.compareTo(a.price));
-    }
+    final ratings = _filters.sort == MealSort.highestRated
+        ? ReviewRatingScope.ratingsOf(context)
+        : null;
+    final meals = _filters.order(
+      catalog
+          .foodsWithin(_budget)
+          .where((food) => food.isCompleteMeal && _filters.matchesMeal(food)),
+      price: (food) => food.price,
+      rating: (food) => ratings?.meal(food.id).average,
+    );
     final subtitle = loading
         ? 'Loading meals for ₱$_budget…'
         : error != null
@@ -214,7 +152,7 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                       ),
                       const SizedBox(height: 16),
                       BudgetInputCard(
-                        mealResults: true,
+                        heading: 'Your meal budget',
                         selectedBudget: _draftBudget,
                         onBudgetChanged: (value) => _draftBudget = value,
                         onFindMeals: () {
@@ -230,9 +168,9 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                             onPressed: _loadingDiet ? null : _openFilters,
                             icon: const Icon(Icons.tune, size: 18),
                             label: Text(
-                              _dietary.isEmpty
+                              _filters.count == 0
                                   ? 'Filters'
-                                  : 'Filters (${_dietary.length})',
+                                  : 'Filters (${_filters.count})',
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -247,11 +185,11 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                                 borderRadius: BorderRadius.circular(20),
                               ),
                               child: DropdownButtonHideUnderline(
-                                child: DropdownButton<_MealSort>(
-                                  value: _sort,
+                                child: DropdownButton<MealSort>(
+                                  value: _filters.sort,
                                   isExpanded: true,
                                   items: [
-                                    for (final sort in _MealSort.values)
+                                    for (final sort in MealSort.values)
                                       DropdownMenuItem(
                                         value: sort,
                                         child: Text(
@@ -262,7 +200,11 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                                   ],
                                   onChanged: (sort) {
                                     if (sort != null) {
-                                      setState(() => _sort = sort);
+                                      setState(
+                                        () => _filters = _filters.copyWith(
+                                          sort: sort,
+                                        ),
+                                      );
                                     }
                                   },
                                 ),
@@ -285,7 +227,7 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                           : Text(
                               error != null
                                   ? 'Could not load meals.'
-                                  : _dietary.isEmpty
+                                  : _filters.count == 0
                                   ? 'No meals fit this budget.'
                                   : 'No meals fit this budget and filters.',
                             ),

@@ -15,6 +15,9 @@ class ReviewRatingScope extends StatefulWidget {
   final Widget child;
   final Stream<List<CommunityPost>>? previewReviews;
 
+  static ReviewRatings? ratingsOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_RatingData>()?.ratings;
+
   static String meal(BuildContext context, String id) {
     final data = context.dependOnInheritedWidgetOfExactType<_RatingData>();
     return data?.status ?? data?.ratings?.meal(id).label ?? 'No reviews yet';

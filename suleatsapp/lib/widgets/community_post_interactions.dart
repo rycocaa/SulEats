@@ -306,8 +306,7 @@ class _EngagementFooterState extends State<_EngagementFooter>
               final label = switch (snapshot.data?.confirmedCount) {
                 null => 'Comments',
                 0 => 'Comment',
-                1 => '1 comment',
-                final count => '$count comments',
+                final count => 'Comment · $count',
               };
               return Tooltip(
                 message: 'Open comments',

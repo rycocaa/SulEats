@@ -314,7 +314,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             width: double.infinity,
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: CommunityTheme.action,
+                              color: AppTheme.primaryOrange,
                               borderRadius: BorderRadius.circular(
                                 AppTheme.cardRadius,
                               ),
@@ -334,7 +334,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                             style: TextStyle(
                                               fontSize: 19,
                                               fontWeight: FontWeight.w800,
-                                              color: Colors.white,
+                                              color: CommunityTheme.ink,
                                             ),
                                           ),
                                           SizedBox(height: 6),
@@ -342,7 +342,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                             'Help others find their next meal.',
                                             style: TextStyle(
                                               height: 1.35,
-                                              color: Colors.white,
+                                              color: CommunityTheme.ink,
                                             ),
                                           ),
                                         ],
@@ -352,7 +352,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                     Icon(
                                       Icons.forum_outlined,
                                       size: 30,
-                                      color: Color(0x80FFFFFF),
+                                      color: CommunityTheme.ink,
                                     ),
                                   ],
                                 ),
@@ -429,12 +429,12 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                         shape: const StadiumBorder(),
                                         side: BorderSide(
                                           color: _filter == filter
-                                              ? CommunityTheme.action
+                                              ? CommunityTheme.brand
                                               : AppTheme.border,
                                         ),
                                         labelStyle: TextStyle(
                                           color: _filter == filter
-                                              ? Colors.white
+                                              ? CommunityTheme.action
                                               : CommunityTheme.ink,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -446,7 +446,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                             const EdgeInsets.symmetric(
                                               horizontal: 2,
                                             ),
-                                        selectedColor: CommunityTheme.action,
+                                        selectedColor: CommunityTheme.peach,
                                         backgroundColor: CommunityTheme.card,
                                         onSelected: (_) =>
                                             setState(() => _filter = filter),

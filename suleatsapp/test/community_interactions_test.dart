@@ -367,12 +367,12 @@ void main() {
         const CommentsSnapshot([parent], isCountConfirmed: true),
       );
       await tester.pumpAndSettle();
-      label('1 comment');
+      label('Comment · 1');
       store.comments.add(
         const CommentsSnapshot([parent, reply], isCountConfirmed: true),
       );
       await tester.pumpAndSettle();
-      label('2 comments');
+      label('Comment · 2');
       store.comments.add(
         CommentsSnapshot([
           parent.copyWith(body: '', deletedAt: DateTime.now()),
@@ -380,7 +380,7 @@ void main() {
         ], isCountConfirmed: true),
       );
       await tester.pumpAndSettle();
-      label('1 comment');
+      label('Comment · 1');
       store.comments.addError(StateError('Unavailable'));
       await tester.pumpAndSettle();
       label('Comments');

@@ -8,6 +8,8 @@ import 'package:suleatsapp/screens/home_screen.dart';
 import 'package:suleatsapp/screens/meal_builder_screen.dart';
 import 'package:suleatsapp/screens/meal_results_screen.dart';
 import 'package:suleatsapp/services/food_service.dart';
+import 'package:suleatsapp/theme/app_theme.dart';
+import 'package:suleatsapp/widgets/budget_input.dart';
 import 'package:suleatsapp/widgets/food_photo.dart';
 import 'package:suleatsapp/widgets/meal_find_card.dart';
 
@@ -18,12 +20,93 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+void _expectBudgetAppearance(WidgetTester tester, String heading) {
+  Finder inside(Finder finder) =>
+      find.descendant(of: find.byType(BudgetInputCard), matching: finder);
+  TextStyle labelStyle(String value) => tester
+      .widget<RichText>(
+        find.descendant(
+          of: inside(find.text(value)),
+          matching: find.byType(RichText),
+        ),
+      )
+      .text
+      .style!;
+  BoxDecoration preset(String value) =>
+      tester
+              .widget<AnimatedContainer>(
+                find.ancestor(
+                  of: inside(find.text(value)),
+                  matching: find.byType(AnimatedContainer),
+                ),
+              )
+              .decoration!
+          as BoxDecoration;
+
+  final card = tester.widget<Container>(inside(find.byType(Container)).first);
+  final background = card.decoration! as BoxDecoration;
+  expect(background.color, AppTheme.primaryOrange);
+  expect(background.borderRadius, BorderRadius.circular(AppTheme.cardRadius));
+  expect(card.padding, const EdgeInsets.all(20));
+  expect(labelStyle(heading).color, Colors.white);
+  expect(labelStyle(heading).fontWeight, FontWeight.w500);
+
+  final input = tester.widget<EditableText>(inside(find.byType(EditableText)));
+  expect(input.controller.text, '100');
+  expect(input.style.color, Colors.white);
+  expect(input.style.fontWeight, FontWeight.w800);
+  expect(input.cursorColor, Colors.white);
+  expect(labelStyle('₱ ').color, Colors.white);
+  final decoration = tester
+      .widget<InputDecorator>(inside(find.byType(InputDecorator)))
+      .decoration;
+  expect(
+    decoration.contentPadding,
+    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+  );
+  expect(
+    decoration.enabledBorder,
+    OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.white54),
+    ),
+  );
+  expect(
+    decoration.focusedBorder,
+    OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Colors.white, width: 2),
+    ),
+  );
+
+  expect(labelStyle('₱75').color, Colors.white);
+  expect(labelStyle('₱100').color, AppTheme.primaryOrange);
+  expect(labelStyle('₱100').fontWeight, FontWeight.w700);
+  expect(preset('₱100').color, Colors.white);
+  expect(preset('₱75').borderRadius, BorderRadius.circular(12));
+  expect(
+    preset('₱75').border,
+    Border.all(color: Colors.white.withValues(alpha: 0.38)),
+  );
+  final findMeals = tester.widget<ElevatedButton>(
+    inside(find.byType(ElevatedButton)),
+  );
+  expect(findMeals.style!.backgroundColor!.resolve({}), Colors.white);
+  expect(labelStyle('Find meals').color, AppTheme.textPrimary);
+  expect(labelStyle('Find meals').fontWeight, FontWeight.w700);
+  expect(
+    tester.widget<Icon>(inside(find.byIcon(Icons.arrow_forward))).color,
+    AppTheme.primaryOrange,
+  );
+}
+
 void main() {
   testWidgets(
     'Home Find meals opens photo results and carries budget and dietary filters',
     (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          theme: AppTheme.lightTheme,
           home: const HomeScreen(),
           routes: {
             '/meal-builder': (_) => const MealBuilderScreen(),
@@ -31,10 +114,12 @@ void main() {
           },
         ),
       );
+      _expectBudgetAppearance(tester, "What's your budget today?");
       await _tap(tester, find.text('No pork'));
       await _tap(tester, find.text('Find meals'));
       expect(find.text('Meal results'), findsOneWidget);
       expect(find.text('Your meal budget'), findsOneWidget);
+      _expectBudgetAppearance(tester, 'Your meal budget');
       expect(find.text('Filters (1)'), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
 
@@ -127,7 +212,7 @@ void main() {
       );
       await _tap(tester, find.text('Filters'));
       await _tap(tester, find.widgetWithText(FilterChip, 'No pork'));
-      await _tap(tester, find.text('Apply filters'));
+      await _tap(tester, find.text('Show matching results'));
       expect(find.text('1 meal within ₱100'), findsOneWidget);
       expect(
         tester.widget<MealFindCard>(find.byType(MealFindCard).first).meal.price,

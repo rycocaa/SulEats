@@ -7,6 +7,7 @@ import 'package:suleatsapp/models/carinderia.dart';
 import 'package:suleatsapp/models/community_post.dart';
 import 'package:suleatsapp/models/food.dart';
 import 'package:suleatsapp/screens/community_screen.dart';
+import 'package:suleatsapp/theme/app_theme.dart';
 import 'package:suleatsapp/theme/community_theme.dart';
 import 'package:suleatsapp/widgets/community_post_card.dart';
 
@@ -32,7 +33,14 @@ void main() {
     expect(find.text('Found something sulit?'), findsOneWidget);
     expect(find.text('Help others find their next meal.'), findsOneWidget);
     final heading = find.text('Found something sulit?');
-    expect(tester.widget<Text>(heading).style?.color, Colors.white);
+    expect(tester.widget<Text>(heading).style?.color, CommunityTheme.ink);
+    final subtitle = find.text('Help others find their next meal.');
+    expect(tester.widget<Text>(subtitle).style?.color, CommunityTheme.ink);
+    expect(
+      (AppTheme.primaryOrange.computeLuminance() + 0.05) /
+          (CommunityTheme.ink.computeLuminance() + 0.05),
+      greaterThanOrEqualTo(4.5),
+    );
     expect(
       find.ancestor(
         of: heading,
@@ -41,13 +49,14 @@ void main() {
               widget is Container &&
               widget.decoration is BoxDecoration &&
               (widget.decoration as BoxDecoration).color ==
-                  CommunityTheme.action,
+                  AppTheme.primaryOrange,
         ),
       ),
       findsOneWidget,
     );
     final conversationIcon = find.byIcon(Icons.forum_outlined);
     expect(conversationIcon, findsOneWidget);
+    expect(tester.widget<Icon>(conversationIcon).color, CommunityTheme.ink);
     expect(
       tester.getCenter(conversationIcon).dx,
       greaterThan(tester.getCenter(heading).dx),
@@ -78,9 +87,14 @@ void main() {
       expect(chip.shape, isA<StadiumBorder>());
       expect(chip.showCheckmark, isFalse);
     }
-    expect(chips.first.selectedColor, CommunityTheme.action);
-    expect(chips.first.labelStyle?.color, Colors.white);
-    expect(chips.first.side?.color, CommunityTheme.action);
+    expect(chips.first.selectedColor, CommunityTheme.peach);
+    expect(chips.first.labelStyle?.color, CommunityTheme.action);
+    expect(chips.first.labelStyle?.fontWeight, FontWeight.w600);
+    expect(chips.first.side?.color, CommunityTheme.brand);
+    for (final chip in chips.skip(1)) {
+      expect(chip.backgroundColor, CommunityTheme.card);
+      expect(chip.side?.color, AppTheme.border);
+    }
     final chipRects = [
       for (var i = 0; i < chips.length; i++)
         tester.getRect(find.byType(ChoiceChip).at(i)),

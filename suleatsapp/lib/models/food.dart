@@ -17,6 +17,7 @@ class FoodItem {
   final String statusNote;
   final bool isReportedPrice;
   final bool hasPork;
+  final bool hasKnownPorkStatus;
   final bool isVegetarianFriendly;
   final String imageUrl;
 
@@ -42,6 +43,7 @@ class FoodItem {
     required this.statusNote,
     this.isReportedPrice = false,
     required this.hasPork,
+    this.hasKnownPorkStatus = true,
     required this.isVegetarianFriendly,
     required this.imageUrl,
   });
@@ -65,7 +67,8 @@ class FoodItem {
           : (m['statusNote'] ?? '') as String,
       isReportedPrice:
           !verifiedPrice && ((m['isReportedPrice'] ?? false) as bool),
-      hasPork: (m['hasPork'] ?? false) as bool,
+      hasPork: m['hasPork'] == true,
+      hasKnownPorkStatus: m['hasPork'] is bool,
       isVegetarianFriendly: (m['isVegetarianFriendly'] ?? false) as bool,
       imageUrl: (m['imageUrl'] ?? '') as String,
     );
