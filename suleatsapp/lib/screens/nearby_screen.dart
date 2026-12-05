@@ -1,41 +1,34 @@
 import 'package:flutter/material.dart';
 import '../models/carinderia.dart';
+import '../models/catalog_filters.dart';
 import '../services/food_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/carinderia_card.dart';
+import '../widgets/catalog_filter_sheet.dart';
+import '../widgets/review_rating_scope.dart';
 
 class NearbyScreen extends StatefulWidget {
-  const NearbyScreen({super.key});
+  final bool perksFocused;
+  final bool startInDirectory;
+
+  const NearbyScreen({
+    super.key,
+    this.perksFocused = false,
+    this.startInDirectory = false,
+  });
 
   @override
   State<NearbyScreen> createState() => _NearbyScreenState();
 }
 
 class _NearbyScreenState extends State<NearbyScreen> {
-  bool _isMapView = true;
+  late bool _isMapView = !widget.perksFocused && !widget.startInDirectory;
   String? _selectedCarinderiaId;
 
-  Set<String> _selectedDietary = {};
-  Set<String> _selectedPerks = {};
-  double? _maxMealPrice;
+  CatalogFilters _filters = const CatalogFilters();
 
-  static const List<String> _dietaryOptions = [
-    'No pork',
-    'Vegetarian-friendly',
-    'No seafood',
-  ];
-
-  static const List<String> _perkOptions = [
-    'Free soup',
-    'Free service water',
-    'Extra rice discount',
-  ];
-
-  int get _activeFilterCount =>
-      _selectedDietary.length +
-      _selectedPerks.length +
-      (_maxMealPrice != null ? 1 : 0);
+  int get _activeFilterCount => _filters.count;
 
   final TextEditingController _searchController = TextEditingController();
 
@@ -51,56 +44,70 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   List<Carinderia> get _filteredCarinderias {
     final query = _searchController.text.trim().toLowerCase();
-
-    return FoodService.instance.carinderias.where((carinderia) {
-      // Check establishment name.
-      final matchesName = carinderia.name.toLowerCase().contains(query);
-
-      // Check selected Sulit perks.
-      final matchesPerks = _selectedPerks.every(
-        (perk) => carinderia.perks.contains(perk),
+    final ratings = _filters.sort == MealSort.highestRated
+        ? ReviewRatingScope.ratingsOf(context)
+        : null;
+    final matches = <({Carinderia eatery, int? startingPrice})>[];
+    for (final eatery in FoodService.instance.carinderias) {
+      if (!_filters.matchesPerks(
+        eatery.perks,
+        requireAny: widget.perksFocused,
+      )) {
+        continue;
+      }
+      final matchesName = eatery.name.toLowerCase().contains(query);
+      final meals = eatery.meals.where(
+        (meal) =>
+            (matchesName || meal.name.toLowerCase().contains(query)) &&
+            _filters.matchesMeal(meal, matchMealPerks: false),
       );
-
-      // Check whether a meal satisfies the selected filters.
-      final matchesMeal = carinderia.meals.any((meal) {
-        final matchesSearch =
-            matchesName || meal.name.toLowerCase().contains(query);
-
-        final matchesNoPork =
-            !_selectedDietary.contains('No pork') || !meal.hasPork;
-
-        final matchesVegetarian =
-            !_selectedDietary.contains('Vegetarian-friendly') ||
-            meal.isVegetarianFriendly;
-
-        // Seafood information is not yet available.
-        final matchesNoSeafood = !_selectedDietary.contains('No seafood');
-
-        final matchesPrice =
-            _maxMealPrice == null || meal.price <= _maxMealPrice!;
-
-        return matchesSearch &&
-            matchesNoPork &&
-            matchesVegetarian &&
-            matchesNoSeafood &&
-            matchesPrice;
-      });
-
-      return matchesPerks && matchesMeal;
-    }).toList();
+      if (meals.isEmpty) continue;
+      int? startingPrice;
+      if (_filters.sort == MealSort.lowestPrice ||
+          _filters.sort == MealSort.highestPrice) {
+        for (final meal in meals) {
+          if (meal.isCompleteMeal &&
+              meal.price > 0 &&
+              (startingPrice == null || meal.price < startingPrice)) {
+            startingPrice = meal.price;
+          }
+        }
+      }
+      matches.add((eatery: eatery, startingPrice: startingPrice));
+    }
+    return _filters
+        .order(
+          matches,
+          price: (match) => match.startingPrice,
+          rating: (match) => ratings?.eatery(match.eatery.id).average,
+        )
+        .map((match) => match.eatery)
+        .toList();
   }
 
   void _onNavTap(int index) {
     if (index == 1) return;
 
     if (index == 0) {
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      Navigator.popUntil(
+        context,
+        (route) => route.isFirst || route.settings.name == '/home',
+      );
       return;
     }
 
     const routes = ['/home', '/nearby', '/community', '/profile'];
 
     Navigator.pushNamed(context, routes[index]);
+  }
+
+  void _viewEatery(Carinderia carinderia) {
+    setState(() => _selectedCarinderiaId = carinderia.id);
+    Navigator.pushNamed(
+      context,
+      '/carinderia-details',
+      arguments: carinderia.id,
+    );
   }
 
   Widget _buildViewTab(String label, bool isMap) {
@@ -150,276 +157,18 @@ class _NearbyScreenState extends State<NearbyScreen> {
   }
 
   Future<void> _showFilters() async {
-    final dietary = Set<String>.from(_selectedDietary);
-    final perks = Set<String>.from(_selectedPerks);
-
-    final priceController = TextEditingController(
-      text: _maxMealPrice?.toStringAsFixed(0) ?? '',
-    );
-
-    final formKey = GlobalKey<FormState>();
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            Widget buildChip(String option, Set<String> selected) {
-              return FilterChip(
-                label: Text(option),
-                selected: selected.contains(option),
-                showCheckmark: false,
-                backgroundColor: Colors.white,
-                selectedColor: const Color(0xFFFFE5CC),
-                labelStyle: TextStyle(
-                  color: selected.contains(option)
-                      ? const Color(0xFFA4430B)
-                      : AppTheme.textPrimary,
-                  fontSize: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
-                  side: BorderSide(
-                    color: selected.contains(option)
-                        ? const Color(0xFFC45A20)
-                        : const Color(0xFFE8DCCF),
-                  ),
-                ),
-                onSelected: (value) {
-                  setDialogState(() {
-                    if (value) {
-                      selected.add(option);
-                    } else {
-                      selected.remove(option);
-                    }
-                  });
-                },
-              );
-            }
-
-            return Dialog(
-              backgroundColor: const Color(0xFFFCF7EF),
-              insetPadding: const EdgeInsets.all(20),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(22),
-                  child: Form(
-                    key: formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: CircleAvatar(
-                            backgroundColor: const Color(0xFFF0E7DC),
-                            child: IconButton(
-                              icon: const Icon(Icons.close),
-                              color: AppTheme.textPrimary,
-                              onPressed: () {
-                                Navigator.pop(dialogContext);
-                              },
-                            ),
-                          ),
-                        ),
-
-                        const Text(
-                          'Filters',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.textPrimary,
-                          ),
-                        ),
-
-                        const SizedBox(height: 8),
-
-                        const Text(
-                          'Optional filters, based on sample menu information.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        const Text(
-                          'Dietary preferences',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: _dietaryOptions
-                              .map((option) => buildChip(option, dietary))
-                              .toList(),
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        const Text(
-                          'Sulit perks',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: _perkOptions
-                              .map((option) => buildChip(option, perks))
-                              .toList(),
-                        ),
-
-                        const SizedBox(height: 22),
-
-                        const Text(
-                          'Maximum complete meal price',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        TextFormField(
-                          controller: priceController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: '100',
-                            filled: true,
-                            fillColor: const Color(0xFFFCF7EF),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFE8DCCF),
-                              ),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFF302417),
-                              ),
-                            ),
-                          ),
-                          validator: (value) {
-                            final input = value?.trim() ?? '';
-
-                            if (input.isEmpty) return null;
-
-                            final price = double.tryParse(input);
-
-                            if (price == null ||
-                                !price.isFinite ||
-                                price <= 0) {
-                              return 'Enter a valid price.';
-                            }
-
-                            return null;
-                          },
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        const Text(
-                          'Community menus cannot guarantee allergen safety. Ask the establishment directly.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textSecondary,
-                          ),
-                        ),
-
-                        const SizedBox(height: 16),
-
-                        SizedBox(
-                          width: double.infinity,
-                          height: 46,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF302417),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            onPressed: () {
-                              if (!formKey.currentState!.validate()) {
-                                return;
-                              }
-
-                              setState(() {
-                                _selectedDietary = Set<String>.from(dietary);
-                                _selectedPerks = Set<String>.from(perks);
-                                _maxMealPrice = double.tryParse(
-                                  priceController.text.trim(),
-                                );
-                                _selectedCarinderiaId = null;
-                              });
-
-                              Navigator.pop(dialogContext);
-
-                              ScaffoldMessenger.of(this.context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Filters applied.'),
-                                ),
-                              );
-                            },
-                            child: const Text(
-                              'Show matching results',
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 8),
-
-                        Center(
-                          child: TextButton(
-                            onPressed: () {
-                              setDialogState(() {
-                                dietary.clear();
-                                perks.clear();
-                                priceController.clear();
-                              });
-                            },
-                            child: const Text(
-                              'Clear all',
-                              style: TextStyle(
-                                color: Color(0xFFA4430B),
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    );
-
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    priceController.dispose();
+    final chosen = await showCatalogFilterSheet(context, initial: _filters);
+    if (!mounted || chosen == null) return;
+    setState(() {
+      _filters = chosen;
+      _selectedCarinderiaId = null;
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Filters applied.')));
   }
 
-  Widget _buildMap() {
+  Widget _buildMap(List<Carinderia> carinderias) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: SizedBox(
@@ -525,7 +274,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                 ),
 
                 // CARINDERIA PRICE MARKERS
-                for (final carinderia in _filteredCarinderias)
+                for (final carinderia in carinderias)
                   _buildMapMarker(carinderia, w, h),
 
                 // MAP DISCLAIMER
@@ -585,35 +334,34 @@ class _NearbyScreenState extends State<NearbyScreen> {
     return Positioned(
       left: width * position.dx - 28,
       top: height * position.dy - 20,
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _selectedCarinderiaId = carinderia.id;
-          });
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          width: 56,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: isSelected ? const Color(0xFF302417) : Colors.white,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: Colors.white, width: 1.5),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
+      child: Tooltip(
+        message: 'View ${carinderia.name}',
+        child: GestureDetector(
+          onTap: () => _viewEatery(carinderia),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 56,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isSelected ? const Color(0xFF302417) : Colors.white,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: Colors.white, width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.12),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: Text(
+              '₱${carinderia.startingPrice.toStringAsFixed(0)}',
+              style: TextStyle(
+                color: isSelected ? Colors.white : AppTheme.textPrimary,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
               ),
-            ],
-          ),
-          child: Text(
-            '₱${carinderia.startingPrice.toStringAsFixed(0)}',
-            style: TextStyle(
-              color: isSelected ? Colors.white : AppTheme.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
             ),
           ),
         ),
@@ -636,6 +384,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final carinderias = _filteredCarinderias;
     return Scaffold(
       backgroundColor: AppTheme.background,
 
@@ -812,27 +561,34 @@ class _NearbyScreenState extends State<NearbyScreen> {
                     _buildViewTab('Map', true),
                     _buildViewTab('Food directory', false),
 
-                    ..._selectedDietary.map(
-                      (filter) => _buildActiveFilterChip(filter, () {
+                    ..._filters.dietary.map(
+                      (filter) => _buildActiveFilterChip(filter.label, () {
                         setState(() {
-                          _selectedDietary.remove(filter);
+                          _filters = _filters.copyWith(
+                            dietary: {..._filters.dietary}..remove(filter),
+                          );
+                          _selectedCarinderiaId = null;
                         });
                       }),
                     ),
 
-                    ..._selectedPerks.map(
-                      (filter) => _buildActiveFilterChip(filter, () {
-                        setState(() {
-                          _selectedPerks.remove(filter);
-                        });
-                      }),
-                    ),
-                    if (_maxMealPrice != null)
+                    if (!widget.perksFocused)
+                      ..._filters.perks.map(
+                        (filter) => _buildActiveFilterChip(filter.label, () {
+                          setState(() {
+                            _filters = _filters.copyWith(
+                              perks: {..._filters.perks}..remove(filter),
+                            );
+                            _selectedCarinderiaId = null;
+                          });
+                        }),
+                      ),
+                    if (_filters.maxMealPrice != null)
                       _buildActiveFilterChip(
-                        'Max ₱${_maxMealPrice!.toStringAsFixed(_maxMealPrice! % 1 == 0 ? 0 : 2)}',
+                        'Max ₱${_filters.maxMealPrice!.toStringAsFixed(_filters.maxMealPrice! % 1 == 0 ? 0 : 2)}',
                         () {
                           setState(() {
-                            _maxMealPrice = null;
+                            _filters = _filters.copyWith(removeMaxPrice: true);
                             _selectedCarinderiaId = null;
                           });
                         },
@@ -842,18 +598,58 @@ class _NearbyScreenState extends State<NearbyScreen> {
               ],
             ),
 
+            if (widget.perksFocused) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Sulit perks',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final perk in CatalogPerk.values)
+                    FilterChip(
+                      label: Text(perk.label),
+                      selected: _filters.perks.contains(perk),
+                      selectedColor: const Color(0xFFFFE5CC),
+                      onSelected: (selected) {
+                        setState(() {
+                          final perks = {..._filters.perks};
+                          if (selected) {
+                            perks.add(perk);
+                          } else {
+                            perks.remove(perk);
+                          }
+                          _filters = _filters.copyWith(perks: perks);
+                          _selectedCarinderiaId = null;
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ],
+
             const SizedBox(height: 16),
 
             // MAP VIEW
-            if (_isMapView) ...[_buildMap(), const SizedBox(height: 20)],
+            if (_isMapView) ...[
+              _buildMap(carinderias),
+              const SizedBox(height: 20),
+            ],
 
-            if (_filteredCarinderias.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 30),
+            if (carinderias.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 30),
                 child: Center(
                   child: Text(
-                    'No matching eateries found.',
-                    style: TextStyle(
+                    FoodService.instance.catalogLoading
+                        ? 'Loading eateries…'
+                        : FoodService.instance.error != null
+                        ? 'Could not load the eatery catalog.'
+                        : _filters.dietary.contains(MealDiet.noSeafood)
+                        ? 'No eateries have confirmed seafood-free meals.'
+                        : 'No matching eateries found.',
+                    style: const TextStyle(
                       color: AppTheme.textSecondary,
                       fontSize: 14,
                     ),
@@ -862,17 +658,11 @@ class _NearbyScreenState extends State<NearbyScreen> {
               ),
 
             // CARINDERIA DIRECTORY
-            ..._filteredCarinderias.map(
+            ...carinderias.map(
               (carinderia) => CarinderiaCard(
                 carinderia: carinderia,
                 isSelected: _selectedCarinderiaId == carinderia.id,
-                onTap: () {
-                  setState(() {
-                    _selectedCarinderiaId = carinderia.id;
-                  });
-
-                  _showComingSoon('Eatery details');
-                },
+                onTap: () => _viewEatery(carinderia),
               ),
             ),
 

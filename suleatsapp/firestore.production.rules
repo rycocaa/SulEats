@@ -1,0 +1,459 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Production candidate. The emulator runs this exact policy.
+    // The default Firebase CLI configuration does not reference it.
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function admin() {
+      return signedIn() && request.auth.token.get('admin', false) == true;
+    }
+
+    function validPost(post) {
+      return post.keys().hasAll(['userId', 'author', 'area', 'tag', 'body', 'createdAt'])
+        && post.keys().hasOnly(['userId', 'author', 'area', 'tag', 'body', 'createdAt'])
+        && post.userId == request.auth.uid
+        && post.author is string && post.area is string && post.tag is string
+        && post.body is string && post.body.size() > 0
+        && post.createdAt == request.time;
+    }
+
+    function validId(id) {
+      return id is string && id.matches('^[^/]+$');
+    }
+
+    function validReviewFields(post) {
+      return post.rating is int && post.rating >= 1 && post.rating <= 5
+        && post.reviewTags is list && post.reviewTags.hasOnly([
+          'Worth the price', 'Good portions', 'Masarap', 'Clean place',
+          'Would recommend', 'Small serving'
+        ])
+        && post.reviewTags.size() == post.reviewTags.toSet().size();
+    }
+
+    function active(data) {
+      return data.get('deletedAt', null) == null;
+    }
+
+    function owns(data) {
+      return data.get('userId', null) == request.auth.uid;
+    }
+
+    function validBody(data, allowEmpty) {
+      return data.body is string && data.body.size() <= 1000
+        && (allowEmpty || data.body.trim().size() > 0);
+    }
+
+    function postPath(postId) {
+      return /databases/$(database)/documents/community_posts/$(postId);
+    }
+
+    function slotPath(slotId) {
+      return /databases/$(database)/documents/active_reviews/$(slotId);
+    }
+
+    function reviewSlotId(post) {
+      return 'review:' + post.userId + ('foodId' in post
+        ? ':meal:' + post.foodId : ':eatery:' + post.carinderiaId);
+    }
+
+    function ownsSlotKey(slotId) {
+      let parts = slotId.split(':');
+      return parts.size() >= 4 && parts[0] == 'review' && parts[1] == request.auth.uid
+        && parts[2] in ['meal', 'eatery'];
+    }
+
+    function activeLegacyReview(slotId) {
+      let path = postPath(slotId);
+      return exists(path) && active(get(path).data)
+        && get(path).data.get('type', null) == 'review' && owns(get(path).data);
+    }
+
+    function claimsNewSlot(post, postId) {
+      let slotId = post.reviewSlotId;
+      let path = slotPath(slotId);
+      return slotId == reviewSlotId(post) && !activeLegacyReview(slotId)
+        && !exists(path) && existsAfter(path)
+        && getAfter(path).data.postId == postId && owns(getAfter(path).data);
+    }
+
+    function releasesSlot(before, postId) {
+      let slotId = before.get('reviewSlotId', null);
+      return slotId == null || (exists(slotPath(slotId))
+        && get(slotPath(slotId)).data.postId == postId
+        && !existsAfter(slotPath(slotId)));
+    }
+
+    function validSlotCreate(slotId) {
+      let slot = request.resource.data;
+      let path = postPath(slot.postId);
+      return slot.keys().hasOnly(['userId', 'postId']) && owns(slot)
+        && slot.postId.matches('^review-instance:[a-zA-Z0-9]+$')
+        && !exists(path) && existsAfter(path)
+        && getAfter(path).data.reviewSlotId == slotId
+        && getAfter(path).data.type == 'review' && owns(getAfter(path).data);
+    }
+
+    function validSlotDelete(slotId) {
+      let path = postPath(resource.data.postId);
+      return owns(resource.data) && exists(path) && active(get(path).data)
+        && get(path).data.reviewSlotId == slotId && owns(get(path).data)
+        && existsAfter(path) && getAfter(path).data.deletedAt == request.time;
+    }
+
+    function activePost(postId) {
+      return exists(postPath(postId)) && active(get(postPath(postId)).data);
+    }
+
+    function activePostAfter(postId) {
+      return existsAfter(postPath(postId)) && active(getAfter(postPath(postId)).data);
+    }
+
+    function validCountChange(before, after, delta) {
+      return active(before) && active(after)
+        && after.diff(before).affectedKeys().hasOnly(['helpfulCount'])
+        && after.helpfulCount is int && after.helpfulCount >= 0
+        && after.helpfulCount == before.get('helpfulCount', 0) + delta;
+    }
+
+    function pairedVote(postId) {
+      let uid = request.auth.uid;
+      let vote = /databases/$(database)/documents/community_posts/$(postId)/helpful_votes/$(uid);
+      return !owns(resource.data) && ((!exists(vote) && existsAfter(vote)
+          && validCountChange(resource.data, request.resource.data, 1))
+        || (exists(vote) && !existsAfter(vote)
+          && validCountChange(resource.data, request.resource.data, -1)));
+    }
+
+    function ownerPostUpdate(postId) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let review = before.get('type', null) == 'review';
+      let changes = after.diff(before).affectedKeys();
+      return owns(before) && active(before) && (
+        (active(after) && after.updatedAt == request.time && validBody(after, review)
+          && changes.hasOnly(review ? ['body', 'updatedAt', 'rating', 'reviewTags'] : ['body', 'updatedAt'])
+          && (!review || validReviewFields(after)))
+        || (after.deletedAt == request.time && after.body == ''
+          && changes.hasOnly(['body', 'deletedAt', 'rating', 'reviewTags', 'imageUrl', 'proposedPrice'])
+          && !after.keys().hasAny(['rating', 'reviewTags', 'imageUrl', 'proposedPrice'])
+          && (!review || releasesSlot(before, postId)))
+      );
+    }
+
+    function commentPath(postId, commentId) {
+      return /databases/$(database)/documents/community_posts/$(postId)/comments/$(commentId);
+    }
+
+    function topLevel(comment) {
+      return !comment.keys().hasAny(['parentCommentId', 'replyToCommentId']);
+    }
+
+    function replyParentIsActive(postId, parentId) {
+      let parent = commentPath(postId, parentId);
+      return exists(parent) && active(getAfter(parent).data)
+        && topLevel(getAfter(parent).data);
+    }
+
+    function replyTargetIsActive(postId, targetId, parentId) {
+      let target = commentPath(postId, targetId);
+      return exists(target) && active(getAfter(target).data)
+        && (targetId == parentId || getAfter(target).data.get('parentCommentId', null) == parentId);
+    }
+
+    function validCommentRelationship(postId, commentId, comment) {
+      let parentId = comment.get('parentCommentId', null);
+      let targetId = comment.get('replyToCommentId', null);
+      return topLevel(comment) || (
+        validId(parentId) && parentId != commentId
+        && replyParentIsActive(postId, parentId)
+        && (!('replyToCommentId' in comment) || (
+          validId(targetId) && targetId != commentId
+          && replyTargetIsActive(postId, targetId, parentId)
+        ))
+      );
+    }
+
+    function validComment(postId, commentId, comment) {
+      return comment.keys().hasAll(['userId', 'author', 'body', 'createdAt'])
+        && comment.keys().hasOnly([
+          'userId', 'author', 'body', 'createdAt', 'parentCommentId', 'replyToCommentId'
+        ])
+        && owns(comment) && comment.author is string && comment.author.size() > 0
+        && comment.createdAt == request.time && validBody(comment, false)
+        && validCommentRelationship(postId, commentId, comment);
+    }
+
+    function ownerCommentUpdate() {
+      let before = resource.data;
+      let after = request.resource.data;
+      let changes = after.diff(before).affectedKeys();
+      return owns(before) && active(before) && (
+        (active(after) && after.updatedAt == request.time && validBody(after, false)
+          && changes.hasOnly(['body', 'updatedAt']))
+        || (after.deletedAt == request.time && after.body == ''
+          && changes.hasOnly(['body', 'deletedAt']))
+      );
+    }
+
+    function activeComment(postId, commentId) {
+      let comment = commentPath(postId, commentId);
+      return activePost(postId) && exists(comment) && active(get(comment).data);
+    }
+
+    function validReportTarget(type, target) {
+      let parts = target.split('/');
+      return (parts.size() == 2 && validId(parts[1]) && (
+          (type == 'post' && parts[0] == 'community_posts' && activePost(parts[1]))
+          || (type == 'food' && parts[0] == 'foods'
+            && exists(/databases/$(database)/documents/foods/$(parts[1])))
+          || (type == 'eatery' && parts[0] == 'carinderias'
+            && exists(/databases/$(database)/documents/carinderias/$(parts[1])))
+        )) || (parts.size() == 4 && type == 'comment' && parts[0] == 'community_posts'
+          && parts[2] == 'comments' && validId(parts[1]) && validId(parts[3])
+          && activeComment(parts[1], parts[3]));
+    }
+
+    function validReport(report) {
+      return report.keys().hasAll(['userId', 'targetType', 'targetPath', 'reason', 'status', 'createdAt'])
+        && report.keys().hasOnly(['userId', 'targetType', 'targetPath', 'reason', 'details', 'status', 'createdAt'])
+        && owns(report) && report.status == 'pending' && report.createdAt == request.time
+        && report.reason in ['Incorrect information', 'Spam', 'Inappropriate content', 'Other']
+        && (!('details' in report) || (report.details is string && report.details.size() <= 500))
+        && report.targetPath is string && validReportTarget(report.targetType, report.targetPath);
+    }
+
+    function mealBelongsToEatery(post) {
+      let mealPath = /databases/$(database)/documents/foods/$(post.foodId);
+      return exists(mealPath) && (
+        get(mealPath).data.get('carinderiaId', null) == null
+          ? get(mealPath).data.carinderiaName == post.area
+          : get(mealPath).data.carinderiaId == post.carinderiaId
+      );
+    }
+
+    function validReview(post, postId) {
+      return post.keys().hasAll([
+          'userId', 'author', 'area', 'tag', 'type', 'carinderiaId',
+          'rating', 'reviewTags', 'body', 'createdAt', 'reviewSlotId'
+        ])
+        && post.keys().hasOnly([
+          'userId', 'author', 'area', 'tag', 'type', 'carinderiaId', 'foodId',
+          'rating', 'reviewTags', 'body', 'createdAt', 'reviewSlotId'
+        ])
+        && post.userId == request.auth.uid && request.auth.uid.matches('^[^:]+$')
+        && post.type == 'review' && post.tag == 'Review'
+        && post.author is string && post.author.size() > 0
+        && post.body is string && post.body.size() <= 1000
+        && validReviewFields(post)
+        && post.createdAt == request.time && validId(post.carinderiaId)
+        && post.area is string && post.area.size() > 0
+        && exists(/databases/$(database)/documents/carinderias/$(post.carinderiaId))
+        && post.area == get(/databases/$(database)/documents/carinderias/$(post.carinderiaId)).data.name
+        && (!('foodId' in post) || (validId(post.foodId) && mealBelongsToEatery(post)))
+        && post.reviewSlotId is string && claimsNewSlot(post, postId);
+    }
+
+    function validProposal(proposal) {
+      return proposal.keys().hasAll([
+          'foodId', 'submittedBy', 'basePrice', 'proposedPrice', 'status', 'createdAt'
+        ])
+        && proposal.keys().hasOnly([
+          'foodId', 'carinderiaId', 'submittedBy', 'basePrice', 'proposedPrice',
+          'status', 'createdAt', 'foodName', 'carinderiaName'
+        ])
+        && proposal.submittedBy == request.auth.uid
+        && proposal.status == 'pending'
+        && proposal.createdAt == request.time
+        && proposal.foodId is string && proposal.foodId.matches('^[^/]+$')
+        && proposal.basePrice is int && proposal.basePrice > 0
+        && proposal.proposedPrice is int && proposal.proposedPrice > 0
+        && proposal.proposedPrice != proposal.basePrice
+        && get(/databases/$(database)/documents/foods/$(proposal.foodId)).data.price
+          == proposal.basePrice
+        && (!('foodName' in proposal) || proposal.foodName
+          == get(/databases/$(database)/documents/foods/$(proposal.foodId)).data.name)
+        && (!('carinderiaName' in proposal) || proposal.carinderiaName
+          == get(/databases/$(database)/documents/foods/$(proposal.foodId)).data.carinderiaName)
+        && (!('carinderiaId' in proposal) || (
+          validId(proposal.carinderiaId)
+          && foodMatchesEatery(get(foodPath(proposal.foodId)).data, proposal.carinderiaId)
+        ));
+    }
+
+    function foodMatchesEatery(food, eateryId) {
+      let eatery = /databases/$(database)/documents/carinderias/$(eateryId);
+      return exists(eatery) && (food.get('carinderiaId', null) == null
+        ? food.carinderiaName == get(eatery).data.name : food.carinderiaId == eateryId);
+    }
+
+    function foodPath(foodId) {
+      return /databases/$(database)/documents/foods/$(foodId);
+    }
+
+    function proposalPath(id) {
+      return /databases/$(database)/documents/price_updates/$(id);
+    }
+
+    function publicationLink(id) {
+      return /databases/$(database)/documents/price_publication_links/$(id);
+    }
+
+    function verifiedId(id) {
+      return id is string && id.matches('^verified-price:[a-zA-Z0-9]+$');
+    }
+
+    function decisionText(text) {
+      return text is string && text.size() <= 500 && text.trim().size() > 0;
+    }
+
+    function validPriceDecision(id) {
+      let before = resource.data;
+      let after = request.resource.data;
+      let changes = after.diff(before).affectedKeys();
+      return before.status == 'pending' && before.submittedBy != request.auth.uid
+        && after.reviewedBy == request.auth.uid
+        && after.reviewedAt == request.time
+        && (!('reviewNotes' in after) || decisionText(after.reviewNotes))
+        && ((after.status == 'rejected' && decisionText(after.rejectionReason)
+            && changes.hasOnly(['status', 'reviewedBy', 'reviewedAt', 'reviewNotes', 'rejectionReason']))
+          || (after.status == 'approved' && decisionText(after.verificationMethod)
+            && changes.hasOnly(['status', 'reviewedBy', 'reviewedAt', 'reviewNotes', 'verificationMethod', 'publicPostId'])
+            && validApprovalWrites(id, before, after.publicPostId)));
+    }
+
+    function validApprovalWrites(id, before, publicId) {
+      let food = foodPath(before.foodId);
+      let summary = postPath(publicId);
+      let link = publicationLink(publicId);
+      return verifiedId(publicId)
+        && before.proposedPrice is int && before.proposedPrice > 0
+        && before.proposedPrice != before.basePrice
+        && exists(food) && get(food).data.price == before.basePrice
+        && getAfter(food).data.price == before.proposedPrice
+        && getAfter(food).data.lastPriceUpdateId == publicId
+        && !exists(summary) && existsAfter(summary)
+        && !exists(link) && existsAfter(link) && getAfter(link).data.proposalId == id;
+    }
+
+    function approvedInThisCommit(publicId) {
+      let link = publicationLink(publicId);
+      let proposal = proposalPath(getAfter(link).data.proposalId);
+      return !exists(link) && get(proposal).data.status == 'pending'
+        && getAfter(proposal).data.status == 'approved'
+        && getAfter(proposal).data.publicPostId == publicId;
+    }
+
+    function verifiedFoodChange(foodId) {
+      let after = request.resource.data;
+      let id = after.lastPriceUpdateId;
+      return after.diff(resource.data).affectedKeys().hasOnly(['price', 'lastPriceUpdateId'])
+        && verifiedId(id) && approvedInThisCommit(id)
+        && getAfter(proposalPath(getAfter(publicationLink(id)).data.proposalId)).data.foodId == foodId;
+    }
+
+    function validVerifiedSummary(id, post) {
+      let proposal = getAfter(proposalPath(getAfter(publicationLink(id)).data.proposalId)).data;
+      let food = getAfter(foodPath(proposal.foodId)).data;
+      let eatery = /databases/$(database)/documents/carinderias/$(post.carinderiaId);
+      return approvedInThisCommit(id)
+        && post.keys().hasOnly(['author', 'type', 'tag', 'foodId', 'foodName',
+          'carinderiaId', 'carinderiaName', 'previousPrice', 'updatedPrice', 'verificationStatus', 'createdAt'])
+        && post.author == 'SulEats' && post.type == 'verified_price_update' && post.tag == 'Price Update'
+        && post.verificationStatus == 'verified' && post.createdAt == request.time
+        && post.foodId == proposal.foodId && post.foodName == food.name
+        && post.previousPrice == proposal.basePrice && post.updatedPrice == proposal.proposedPrice
+        && (!('carinderiaId' in proposal) || post.carinderiaId == proposal.carinderiaId)
+        && validId(post.carinderiaId) && post.carinderiaName == get(eatery).data.name
+        && foodMatchesEatery(food, post.carinderiaId);
+    }
+
+    match /foods/{foodId} {
+      allow read: if true;
+      allow create: if admin() && request.resource.data.price is int
+        && request.resource.data.price > 0 && !('lastPriceUpdateId' in request.resource.data);
+      allow update: if admin()
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['price', 'lastPriceUpdateId'])
+          || verifiedFoodChange(foodId));
+    }
+
+    match /carinderias/{carinderiaId} {
+      allow read: if true;
+      allow write: if admin();
+    }
+
+    match /users/{userId} {
+      function owner() {
+        return signedIn() && request.auth.uid == userId;
+      }
+
+      function editableFields() {
+        return ['name', 'photoURL', 'photoUpdatedAt', 'defaultArea', 'defaultBudget',
+          'noPorkDefault', 'vegDefault'];
+      }
+
+      allow read: if owner();
+      allow create: if owner() && request.resource.data.keys().hasOnly(
+        editableFields().concat(['email', 'createdAt']));
+      allow update: if owner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(editableFields());
+    }
+
+    match /active_reviews/{slotId} {
+      allow get: if signedIn() && ownsSlotKey(slotId);
+      allow create: if signedIn() && ownsSlotKey(slotId) && validSlotCreate(slotId);
+      allow delete: if signedIn() && ownsSlotKey(slotId) && validSlotDelete(slotId);
+    }
+
+    match /community_posts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && (postId.matches('^review-instance:[a-zA-Z0-9]+$')
+          ? validReview(request.resource.data, postId)
+          : !postId.matches('(?s)^(?:review(?:-instance)?|verified-price):.*$') && validPost(request.resource.data));
+      allow create: if admin() && verifiedId(postId) && validVerifiedSummary(postId, request.resource.data);
+      allow update: if signedIn() && (
+        (resource.data.get('type', null) != 'verified_price_update' && ownerPostUpdate(postId)) || pairedVote(postId));
+
+      match /helpful_votes/{voterId} {
+        allow get: if signedIn() && request.auth.uid == voterId && activePost(postId);
+        allow create: if signedIn() && request.auth.uid == voterId && activePost(postId)
+          && !owns(get(postPath(postId)).data)
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time
+          && validCountChange(get(postPath(postId)).data, getAfter(postPath(postId)).data, 1);
+        allow delete: if signedIn() && request.auth.uid == voterId && activePost(postId)
+          && !owns(get(postPath(postId)).data)
+          && validCountChange(get(postPath(postId)).data, getAfter(postPath(postId)).data, -1);
+      }
+
+      match /comments/{commentId} {
+        allow read: if signedIn() && activePost(postId);
+        allow create: if signedIn() && activePost(postId) && activePostAfter(postId)
+          && validComment(postId, commentId, request.resource.data);
+        allow update: if signedIn() && activePost(postId) && activePostAfter(postId)
+          && ownerCommentUpdate();
+      }
+    }
+
+    match /reports/{reportId} {
+      allow read: if admin() || (signedIn() && owns(resource.data));
+      allow create: if signedIn() && validReport(request.resource.data);
+    }
+
+    match /price_updates/{updateId} {
+      allow read: if admin() || (signedIn() && resource.data.submittedBy == request.auth.uid);
+      allow create: if signedIn() && validProposal(request.resource.data);
+      allow update: if admin() && validPriceDecision(updateId);
+    }
+
+    match /price_publication_links/{publicId} {
+      allow read: if admin();
+      allow create: if admin() && verifiedId(publicId)
+        && request.resource.data.keys().hasOnly(['proposalId'])
+        && validId(request.resource.data.proposalId) && approvedInThisCommit(publicId);
+    }
+  }
+}

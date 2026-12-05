@@ -4,21 +4,25 @@ import 'food.dart';
 class Carinderia {
   final String id;
   final String name;
-  final double startingPrice;
+  final double _listedStartingPrice;
   final double rating;
   final int reviewCount;
   final int walkingMinutes;
   final List<String> perks;
+  final String? address;
+  final String? directionsUrl;
 
   const Carinderia({
     required this.id,
     required this.name,
-    required this.startingPrice,
+    required double startingPrice,
     required this.rating,
     required this.reviewCount,
     required this.walkingMinutes,
     required this.perks,
-  });
+    this.address,
+    this.directionsUrl,
+  }) : _listedStartingPrice = startingPrice;
 
   factory Carinderia.fromMap(String id, Map<String, dynamic> m) {
     final rawPerks = (m['perks'] as List<dynamic>?) ?? const [];
@@ -30,19 +34,25 @@ class Carinderia {
       reviewCount: (m['reviewCount'] as num?)?.toInt() ?? 0,
       walkingMinutes: (m['walkingMinutes'] as num?)?.toInt() ?? 0,
       perks: rawPerks.map((e) => e.toString()).toList(),
+      address: m['address'] is String ? (m['address'] as String).trim() : null,
+      directionsUrl: m['directionsUrl'] is String
+          ? m['directionsUrl'] as String
+          : null,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'name': name,
-        'startingPrice': startingPrice,
-        'rating': rating,
-        'reviewCount': reviewCount,
-        'walkingMinutes': walkingMinutes,
-        'perks': perks,
-      };
+    'name': name,
+    'startingPrice': _listedStartingPrice,
+    'rating': rating,
+    'reviewCount': reviewCount,
+    'walkingMinutes': walkingMinutes,
+    'perks': perks,
+    if (address != null) 'address': address,
+    if (directionsUrl != null) 'directionsUrl': directionsUrl,
+  };
 
-  String _normalize(String value) {
+  static String normalizeName(String value) {
     return value
         .toLowerCase()
         .replaceAll('â€™', "'")
@@ -51,9 +61,34 @@ class Carinderia {
   }
 
   List<FoodItem> get meals {
-    return FoodService.instance.foods.where((food) {
-      return _normalize(food.carinderiaName) == _normalize(name);
+    final catalog = FoodService.instance;
+    return menuFrom(
+      catalog.foods,
+      allowLegacyName: catalog.findCarinderiaByName(name)?.id == id,
+    );
+  }
+
+  List<FoodItem> menuFrom(
+    Iterable<FoodItem> foods, {
+    required bool allowLegacyName,
+  }) {
+    return foods.where((food) {
+      return food.carinderiaId == id ||
+          (food.carinderiaId == null &&
+              allowLegacyName &&
+              normalizeName(food.carinderiaName) == normalizeName(name));
     }).toList();
+  }
+
+  double get startingPrice => startingPriceFor(meals);
+
+  double startingPriceFor(Iterable<FoodItem> availableMeals) {
+    final available = availableMeals.where((meal) => meal.price > 0);
+    if (available.isEmpty) return _listedStartingPrice;
+    return available
+        .map((meal) => meal.price)
+        .reduce((a, b) => a < b ? a : b)
+        .toDouble();
   }
 }
 

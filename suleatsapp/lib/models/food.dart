@@ -1,7 +1,14 @@
 class FoodItem {
+  // The current catalog has no category field. Require a named rice meal or
+  // an explicit rice accompaniment rather than treating every item as a meal.
+  static final _completeMealName = RegExp(
+    r'\b(?:rice meal|rice bowl|\w+silog)\b|(?:\+|&)\s+(?:[\w]+\s+)*rice\b',
+    caseSensitive: false,
+  );
   final String id;
   final String name;
   final String carinderiaName;
+  final String? carinderiaId;
   final int price;
   final double rating;
   final int reviewCount;
@@ -10,13 +17,24 @@ class FoodItem {
   final String statusNote;
   final bool isReportedPrice;
   final bool hasPork;
+  final bool hasKnownPorkStatus;
   final bool isVegetarianFriendly;
   final String imageUrl;
+
+  bool get isCompleteMeal => _completeMealName.hasMatch(name);
+  bool get isSnackOrSide => RegExp(
+    r'^banana rhum[- ]?a\b|\b(?:snack|side)\b',
+    caseSensitive: false,
+  ).hasMatch(name);
+  bool get includesRice =>
+      isCompleteMeal &&
+      RegExp(r'\brice\b', caseSensitive: false).hasMatch(name);
 
   const FoodItem({
     required this.id,
     required this.name,
     required this.carinderiaName,
+    this.carinderiaId,
     required this.price,
     required this.rating,
     required this.reviewCount,
@@ -25,42 +43,52 @@ class FoodItem {
     required this.statusNote,
     this.isReportedPrice = false,
     required this.hasPork,
+    this.hasKnownPorkStatus = true,
     required this.isVegetarianFriendly,
     required this.imageUrl,
   });
 
   factory FoodItem.fromMap(String id, Map<String, dynamic> m) {
+    final verifiedPrice = m['lastPriceUpdateId'] is String;
     return FoodItem(
       id: id,
       name: (m['name'] ?? '') as String,
       carinderiaName: (m['carinderiaName'] ?? '') as String,
+      carinderiaId: m['carinderiaId'] is String
+          ? m['carinderiaId'] as String
+          : null,
       price: (m['price'] as num?)?.toInt() ?? 0,
       rating: (m['rating'] as num?)?.toDouble() ?? 0,
       reviewCount: (m['reviewCount'] as num?)?.toInt() ?? 0,
       walkTime: (m['walkTime'] ?? '') as String,
       perk: (m['perk'] ?? '') as String,
-      statusNote: (m['statusNote'] ?? '') as String,
-      isReportedPrice: (m['isReportedPrice'] ?? false) as bool,
-      hasPork: (m['hasPork'] ?? false) as bool,
+      statusNote: verifiedPrice
+          ? 'Verified price update'
+          : (m['statusNote'] ?? '') as String,
+      isReportedPrice:
+          !verifiedPrice && ((m['isReportedPrice'] ?? false) as bool),
+      hasPork: m['hasPork'] == true,
+      hasKnownPorkStatus: m['hasPork'] is bool,
       isVegetarianFriendly: (m['isVegetarianFriendly'] ?? false) as bool,
       imageUrl: (m['imageUrl'] ?? '') as String,
     );
   }
 
   Map<String, dynamic> toMap() => {
-        'name': name,
-        'carinderiaName': carinderiaName,
-        'price': price,
-        'rating': rating,
-        'reviewCount': reviewCount,
-        'walkTime': walkTime,
-        'perk': perk,
-        'statusNote': statusNote,
-        'isReportedPrice': isReportedPrice,
-        'hasPork': hasPork,
-        'isVegetarianFriendly': isVegetarianFriendly,
-        'imageUrl': imageUrl,
-      };
+    'name': name,
+    'carinderiaName': carinderiaName,
+    if (carinderiaId != null) 'carinderiaId': carinderiaId,
+    'price': price,
+    'rating': rating,
+    'reviewCount': reviewCount,
+    'walkTime': walkTime,
+    'perk': perk,
+    'statusNote': statusNote,
+    'isReportedPrice': isReportedPrice,
+    'hasPork': hasPork,
+    'isVegetarianFriendly': isVegetarianFriendly,
+    'imageUrl': imageUrl,
+  };
 }
 
 const sampleSulitFinds = [

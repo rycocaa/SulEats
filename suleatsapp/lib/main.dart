@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_options.dart';
-import 'models/food.dart';
+import 'screens/carinderia_details_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/price_updates_screen.dart';
 import 'screens/meal_builder_screen.dart';
 import 'theme/app_theme.dart';
 import 'screens/nearby_screen.dart';
+import 'screens/sulit_perks_screen.dart';
 import 'services/food_service.dart';
 import 'screens/community_screen.dart';
+import 'widgets/review_rating_scope.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -53,54 +56,29 @@ class SulEatsApp extends StatelessWidget {
       title: 'SulEats',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
+      builder: (_, child) => ReviewRatingScope(child: child!),
       home: const AuthGate(),
       routes: {
         '/home': (_) => const HomeScreen(),
         '/signup': (_) => const SignupScreen(),
-        '/nearby': (_) => const NearbyScreen(),
-        '/community': (_) => const CommunityScreen(),
-        '/profile': (_) => const ProfileScreen(),
-        '/meal-builder': (_) => const MealBuilderScreen(),
-        '/carinderia-details': (context) {
-          final meal = ModalRoute.of(context)?.settings.arguments as FoodItem?;
-          return _PlaceholderScreen(
-            title: meal?.carinderiaName ?? 'Carinderia Details',
-            subtitle: meal != null ? '${meal.name} · ₱${meal.price}' : null,
+        '/nearby': (context) {
+          final entry = ModalRoute.of(context)?.settings.arguments;
+          return NearbyScreen(
+            perksFocused: entry == 'perks',
+            startInDirectory: entry == 'directory',
           );
         },
+        '/sulit-perks': (context) {
+          final area = ModalRoute.of(context)?.settings.arguments;
+          return SulitPerksScreen(area: area is String ? area : 'UST Area');
+        },
+        '/community': (_) => const CommunityScreen(),
+        '/profile': (_) => const ProfileScreen(),
+        '/my-price-updates': (_) => const PriceUpdatesScreen(),
+        '/price-verification': (_) => const PriceUpdatesScreen(adminQueue: true),
+        '/meal-builder': (_) => const MealBuilderScreen(),
+        '/carinderia-details': (_) => const CarinderiaDetailsScreen(),
       },
-    );
-  }
-}
-
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-
-  const _PlaceholderScreen({required this.title, this.subtitle});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                subtitle!,
-                style: const TextStyle(color: AppTheme.textSecondary),
-              ),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }

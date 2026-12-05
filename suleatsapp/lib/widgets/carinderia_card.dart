@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/carinderia.dart';
+import 'review_rating_scope.dart';
 
 class CarinderiaCard extends StatelessWidget {
   final Carinderia carinderia;
@@ -83,8 +84,7 @@ class CarinderiaCard extends StatelessWidget {
           const SizedBox(height: 8),
 
           Text(
-            '★ ${carinderia.rating.toStringAsFixed(1)} '
-            '(${carinderia.reviewCount}) · '
+            '${ReviewRatingScope.eatery(context, carinderia.id)} · '
             '${carinderia.walkingMinutes} min walk',
             style: const TextStyle(
               color: Color(0xFF68594B),
