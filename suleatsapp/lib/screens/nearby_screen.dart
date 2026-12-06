@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
 import '../models/carinderia.dart';
 import '../models/catalog_filters.dart';
 import '../services/food_service.dart';
@@ -8,6 +11,39 @@ import '../widgets/carinderia_card.dart';
 import '../widgets/catalog_filter_sheet.dart';
 import '../widgets/review_rating_scope.dart';
 import '../widgets/suleats_header.dart';
+
+/// Change this to the applicationId in android/app/build.gradle(.kts).
+const String _mapUserAgentPackage = 'com.example.suleatsapp';
+
+/// Centre of the map when no eatery has coordinates (University of Santo Tomas).
+const LatLng _ustCenter = LatLng(14.6097, 120.9894);
+
+/// Fill in each eatery's coordinates here (id: LatLng(latitude, longitude)).
+/// To get them: Google Maps -> right-click the place -> click the numbers.
+/// These take priority over the directions link. Example:
+///   'greens_canteen': LatLng(14.6102, 120.9887),
+const Map<String, LatLng> _coordinates = <String, LatLng>{};
+
+/// Reads the eatery's coordinates from the table above, or else from its
+/// directions link
+/// (https://www.google.com/maps/dir/?api=1&destination=LAT,LNG).
+/// Returns null when the link has a place name instead of numbers.
+LatLng? _pointOf(Carinderia eatery) {
+  final known = _coordinates[eatery.id];
+  if (known != null) return known;
+  final uri = Uri.tryParse(eatery.directionsUrl?.trim() ?? '');
+  if (uri == null) return null;
+  final destination =
+      uri.queryParameters['destination'] ?? uri.queryParameters['daddr'];
+  if (destination == null) return null;
+  final parts = destination.split(',');
+  if (parts.length != 2) return null;
+  final lat = double.tryParse(parts[0].trim());
+  final lng = double.tryParse(parts[1].trim());
+  if (lat == null || lng == null) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return LatLng(lat, lng);
+}
 
 class NearbyScreen extends StatefulWidget {
   final bool perksFocused;
@@ -169,200 +205,123 @@ class _NearbyScreenState extends State<NearbyScreen> {
     ).showSnackBar(const SnackBar(content: Text('Filters applied.')));
   }
 
-  Widget _buildMap(List<Carinderia> carinderias, {double height = 300}) {
+  Widget _buildMap(List<Carinderia> carinderias, {double height = 300}) =>
+      _buildRealMap(carinderias, height: height);
+
+  Widget _buildRealMap(List<Carinderia> carinderias, {double height = 300}) {
+    final located = <({Carinderia eatery, LatLng point})>[];
+    for (final eatery in carinderias) {
+      final point = _pointOf(eatery);
+      if (point != null) located.add((eatery: eatery, point: point));
+    }
+    final points = [for (final item in located) item.point];
+
+    final MapOptions options;
+    if (points.isEmpty) {
+      options = const MapOptions(initialCenter: _ustCenter, initialZoom: 15);
+    } else if (points.length == 1) {
+      options = MapOptions(initialCenter: points.first, initialZoom: 16);
+    } else {
+      options = MapOptions(
+        initialCameraFit: CameraFit.bounds(
+          bounds: LatLngBounds.fromPoints(points),
+          padding: const EdgeInsets.all(56),
+          maxZoom: 17,
+        ),
+      );
+    }
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final w = constraints.maxWidth;
-            final h = constraints.maxHeight;
-
-            return Stack(
-              children: [
-                // MAP BACKGROUND
-                Positioned.fill(
-                  child: Container(color: const Color(0xFFD9DCCD)),
-                ),
-
-                // VERTICAL STREETS
-                for (final x in [0.10, 0.29, 0.52, 0.73, 0.91])
-                  Positioned(
-                    left: w * x,
-                    top: 0,
-                    bottom: 0,
-                    width: 14,
-                    child: Container(color: const Color(0xFFFFFDF5)),
+        child: Stack(children: [
+          FlutterMap(
+          // A new key re-fits the camera when the filtered eateries change.
+          key: ValueKey(located.map((item) => item.eatery.id).join('|')),
+          options: options,
+          children: [
+            TileLayer(
+              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+              userAgentPackageName: _mapUserAgentPackage,
+            ),
+            MarkerLayer(
+              markers: [
+                for (final item in located)
+                  Marker(
+                    point: item.point,
+                    width: 56,
+                    height: 40,
+                    child: _buildPriceMarker(item.eatery),
                   ),
-
-                // HORIZONTAL STREETS
-                for (final y in [0.16, 0.34, 0.53, 0.70, 0.91])
-                  Positioned(
-                    top: h * y,
-                    left: 0,
-                    right: 0,
-                    height: 12,
-                    child: Container(color: const Color(0xFFFFFDF5)),
-                  ),
-
-                // MAIN ROAD
-                Positioned(
-                  top: h * 0.70,
-                  left: 0,
-                  right: 0,
-                  child: Container(height: 2, color: const Color(0xFFE8BD65)),
-                ),
-
-                // STREET LABELS
-                Positioned(
-                  left: w * 0.16,
-                  top: h * 0.13,
-                  child: const Text(
-                    'P. Noval St. Dapitan St.',
-                    style: TextStyle(fontSize: 9, color: Color(0xFF7D806F)),
-                  ),
-                ),
-
-                Positioned(
-                  left: w * 0.86,
-                  top: h * 0.13,
-                  child: const Text(
-                    'A. H. Lacson',
-                    style: TextStyle(fontSize: 9, color: Color(0xFF7D806F)),
-                  ),
-                ),
-
-                // UST CAMPUS
-                Positioned(
-                  left: w * 0.22,
-                  top: h * 0.23,
-                  width: w * 0.53,
-                  height: h * 0.41,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFCFDDBA),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFC1D0AB)),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text(
-                      'University of\nSanto Tomas',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFF45634B),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-
-                // SAMPLE USER LOCATION
-                Positioned(
-                  left: w * 0.54 - 10,
-                  top: h * 0.75 - 10,
-                  child: Container(
-                    width: 20,
-                    height: 20,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF3478C9),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 4),
-                    ),
-                  ),
-                ),
-
-                // CARINDERIA PRICE MARKERS
-                for (final carinderia in carinderias)
-                  _buildMapMarker(carinderia, w, h),
-
-                // MAP DISCLAIMER
-                Positioned(
-                  right: 8,
-                  bottom: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: const Text(
-                      'Illustrative map · not for navigation',
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
               ],
-            );
-          },
+            ),
+            // Required by the OpenStreetMap license. Keep it.
+            const RichAttributionWidget(
+              attributions: [
+                TextSourceAttribution('OpenStreetMap contributors'),
+              ],
+            ),
+          ],
         ),
+          if (located.length < carinderias.length)
+            Positioned(
+              top: 8,
+              left: 8,
+              right: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  located.isEmpty
+                      ? 'Eatery locations are not set yet.'
+                      : '${carinderias.length - located.length} eateries '
+                            'have no map location yet.',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+        ]),
       ),
     );
   }
 
-  Widget _buildMapMarker(Carinderia carinderia, double width, double height) {
-    const positions = <String, Offset>{
-      'j_allens': Offset(0.14, 0.12),
-      'lovelite': Offset(0.38, 0.12),
-      'chowpoint': Offset(0.62, 0.12),
-      'janets_carinderia': Offset(0.86, 0.12),
-      'kuya_vals_pares': Offset(0.14, 0.34),
-      'choks_eatery': Offset(0.38, 0.34),
-      'carinderia_ni_angelica': Offset(0.62, 0.34),
-      'tigers_den': Offset(0.86, 0.34),
-      'mang_tootz': Offset(0.14, 0.56),
-      'carola_kitchenette': Offset(0.38, 0.56),
-      'ilars_tapsilogan': Offset(0.62, 0.56),
-      'hadouken': Offset(0.86, 0.56),
-      'mms_eatery': Offset(0.14, 0.78),
-      'rapraps_eatery': Offset(0.38, 0.78),
-      'pcampa_ihaw': Offset(0.86, 0.78),
-      'greens_canteen': Offset(0.62, 0.90),
-    };
-
-    final position = positions[carinderia.id] ?? const Offset(0.5, 0.5);
-
+  Widget _buildPriceMarker(Carinderia carinderia) {
     final isSelected = _selectedCarinderiaId == carinderia.id;
-
-    return Positioned(
-      left: width * position.dx - 28,
-      top: height * position.dy - 20,
-      child: Tooltip(
-        message: 'View ${carinderia.name}',
-        child: GestureDetector(
-          onTap: () => _viewEatery(carinderia),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: 56,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: isSelected ? const Color(0xFF302417) : Colors.white,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: Colors.white, width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.12),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Text(
-              '₱${carinderia.startingPrice.toStringAsFixed(0)}',
-              style: TextStyle(
-                color: isSelected ? Colors.white : AppTheme.textPrimary,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
+    return Tooltip(
+      message: 'View ${carinderia.name}',
+      child: GestureDetector(
+        onTap: () => _viewEatery(carinderia),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: 56,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? const Color(0xFF302417) : Colors.white,
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: Colors.white, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 8,
+                offset: const Offset(0, 3),
               ),
+            ],
+          ),
+          child: Text(
+            '₱${carinderia.startingPrice.toStringAsFixed(0)}',
+            style: TextStyle(
+              color: isSelected ? Colors.white : AppTheme.textPrimary,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),
