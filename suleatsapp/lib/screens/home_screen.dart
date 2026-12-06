@@ -5,6 +5,7 @@ import '../models/carinderia.dart';
 import '../models/catalog_filters.dart';
 import '../models/food.dart';
 import '../services/food_service.dart';
+import '../services/profile_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_navbar.dart';
 import '../widgets/catalog_filter_sheet.dart';
@@ -43,6 +44,35 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     FoodService.instance.addListener(_onFoodsChanged);
+    _loadSavedPreferences();
+  }
+
+  /// Applies the budget, area and dietary defaults saved in Profile.
+  Future<void> _loadSavedPreferences() async {
+    if (Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null) {
+      return;
+    }
+    try {
+      final data = await ProfileService.instance.getPreferences();
+      if (!mounted) return;
+      setState(() {
+        final budget = data['defaultBudget'];
+        if (budget is num) {
+          _budget = budget.toInt().clamp(_minBudget, _maxBudget).toInt();
+        }
+        final area = data['defaultArea'];
+        if (area is String && _areas.contains(area)) _selectedArea = area;
+        final diets = {
+          if (data['noPorkDefault'] == true) MealDiet.noPork,
+          if (data['vegDefault'] == true) MealDiet.vegetarian,
+        };
+        if (diets.isNotEmpty) {
+          _filters = _filters.copyWith(dietary: diets);
+        }
+      });
+    } catch (_) {
+      // Home still works with its normal defaults if preferences fail to load.
+    }
   }
 
   @override

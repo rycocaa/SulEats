@@ -6,6 +6,8 @@ import 'screens/carinderia_details_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/signup_screen.dart';
+import 'screens/verify_email_screen.dart';
+import 'services/auth_service.dart';
 import 'screens/profile_screen.dart';
 import 'screens/price_updates_screen.dart';
 import 'screens/meal_builder_screen.dart';
@@ -25,14 +27,15 @@ Future<void> main() async {
   runApp(const SulEatsApp());
 }
 
-/// Shows HomeScreen when logged in, LoginScreen otherwise.
+/// Logged out -> LoginScreen, signed up but unverified -> VerifyEmailScreen,
+/// otherwise HomeScreen.
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
+      stream: FirebaseAuth.instance.userChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
@@ -41,7 +44,12 @@ class AuthGate extends StatelessWidget {
             ),
           );
         }
-        return snapshot.hasData ? const HomeScreen() : const LoginScreen();
+        final user = snapshot.data;
+        if (user == null) return const LoginScreen();
+        if (AuthService.needsVerification(user)) {
+          return VerifyEmailScreen(email: user.email ?? '');
+        }
+        return const HomeScreen();
       },
     );
   }

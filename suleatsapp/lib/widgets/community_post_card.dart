@@ -416,6 +416,21 @@ class CommunityPostCard extends StatelessWidget {
                 style: const TextStyle(height: 1.45, color: CommunityTheme.ink),
               ),
             ],
+            if (post.photo != null) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.memory(
+                  post.photo!,
+                  width: double.infinity,
+                  height: 180,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  semanticLabel: 'Photo posted by $author',
+                  errorBuilder: (_, _, _) => const Text('Photo unavailable.'),
+                ),
+              ),
+            ],
             if (post.isMenu &&
                 image?.scheme == 'https' &&
                 image!.host.isNotEmpty) ...[

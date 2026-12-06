@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../models/carinderia.dart';
+import '../theme/app_theme.dart';
 import 'review_rating_scope.dart';
 
+/// Eatery row used by Nearby. Same look as the meal rows on Home.
 class CarinderiaCard extends StatelessWidget {
   final Carinderia carinderia;
   final bool isSelected;
@@ -14,121 +17,153 @@ class CarinderiaCard extends StatelessWidget {
     this.isSelected = false,
   });
 
-  static const Color darkBrown = Color(0xFF302417);
-  static const Color green = Color(0xFF28654C);
-  static const Color lightGreen = Color(0xFFDFEDE3);
-  static const Color orange = Color(0xFFA4430B);
-  static const Color beige = Color(0xFFEADFD2);
+  static const double _photoSize = 76;
+
+  Widget _placeholder() => const ColoredBox(
+    color: AppTheme.peachBg,
+    child: Center(
+      child: Icon(
+        Icons.storefront_outlined,
+        size: 26,
+        color: AppTheme.textSecondary,
+      ),
+    ),
+  );
+
+  Widget _photo() {
+    final source = carinderia.resolvedImage?.trim() ?? '';
+    Widget child;
+    if (source.isEmpty) {
+      child = _placeholder();
+    } else {
+      final isRemote =
+          source.startsWith('http://') || source.startsWith('https://');
+      final image = isRemote
+          ? NetworkImage(source) as ImageProvider
+          : AssetImage(source);
+      child = Image(
+        image: image,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _placeholder(),
+      );
+    }
+    return SizedBox.square(
+      dimension: _photoSize,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: child,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white,
+    final perks = carinderia.perks
+        .where((perk) => perk.trim().isNotEmpty)
+        .join(' · ');
+    final meta = [
+      ReviewRatingScope.eatery(context, carinderia.id),
+      if (carinderia.walkingMinutes > 0)
+        '${carinderia.walkingMinutes} min walk',
+    ].join(' · ');
+
+    return Material(
+      color: isSelected ? AppTheme.peachBg : AppTheme.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isSelected ? green : beige,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: darkBrown.withValues(alpha: 0.06),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected ? AppTheme.primaryOrange : AppTheme.border,
+            ),
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: lightGreen,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.soup_kitchen_outlined,
-                  color: green,
-                  size: 21,
-                ),
-              ),
-              Text(
-                'From ₱${carinderia.startingPrice.toStringAsFixed(0)}',
-                style: const TextStyle(
-                  color: green,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
+              _photo(),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            carinderia.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15.5,
+                              height: 1.25,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                        if (carinderia.startingPrice > 0) ...[
+                          const SizedBox(width: 10),
+                          Text(
+                            '₱${carinderia.startingPrice.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.primaryOrange,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      meta,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                    if (perks.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        perks,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.greenText,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'View eatery',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.primaryOrange,
+                          ),
+                        ),
+                        SizedBox(width: 6),
+                        Icon(
+                          Icons.arrow_forward,
+                          size: 15,
+                          color: AppTheme.primaryOrange,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-
-          const SizedBox(height: 16),
-
-          Text(
-            carinderia.name,
-            style: const TextStyle(
-              color: darkBrown,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          Text(
-            '${ReviewRatingScope.eatery(context, carinderia.id)} · '
-            '${carinderia.walkingMinutes} min walk',
-            style: const TextStyle(
-              color: Color(0xFF68594B),
-              fontSize: 13,
-            ),
-          ),
-
-          const SizedBox(height: 6),
-
-          Text(
-            carinderia.perks.join(' · '),
-            style: const TextStyle(
-              color: green,
-              fontSize: 13,
-            ),
-          ),
-
-          const SizedBox(height: 8),
-
-          TextButton(
-            onPressed: onTap,
-            style: TextButton.styleFrom(
-              foregroundColor: orange,
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 36),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              alignment: Alignment.centerLeft,
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'View eatery',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                SizedBox(width: 8),
-                Icon(Icons.arrow_forward, size: 16),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

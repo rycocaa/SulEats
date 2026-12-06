@@ -128,10 +128,7 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
         ),
         body: SafeArea(
           bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: SingleChildScrollView(
+          child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,8 +167,6 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
                   ],
                 ),
               ),
-            ),
-          ),
         ),
       );
     },
@@ -303,7 +298,7 @@ class _CarinderiaDetailsScreenState extends State<CarinderiaDetailsScreen> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
-              textStyle: const TextStyle(
+              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
               ),

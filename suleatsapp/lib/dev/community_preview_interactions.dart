@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../models/carinderia.dart';
 import '../models/community_comment.dart';
@@ -7,6 +8,7 @@ import '../models/food.dart';
 import '../models/price_update.dart';
 import '../services/community_interactions.dart';
 import '../services/firebase_service.dart';
+import '../services/post_photo.dart';
 import '../services/price_update_service.dart';
 import 'community_preview_posts.dart';
 
@@ -249,6 +251,7 @@ class CommunityPreviewInteractions
     required int rating,
     required List<String> reviewTags,
     required String body,
+    Uint8List? photo,
   }) async {
     final text = validateReviewContent(
       rating: rating,
@@ -294,6 +297,7 @@ class CommunityPreviewInteractions
       rating: rating,
       reviewTags: List.unmodifiable(reviewTags),
       body: text,
+      photo: photo,
       createdAt: DateTime.now(),
     );
     _changes.add(null);
@@ -430,6 +434,28 @@ class CommunityPreviewInteractions
       body: text,
       rating: rating,
       reviewTags: reviewTags,
+      updatedAt: DateTime.now(),
+    );
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> setPostPhoto(CommunityPost post, Uint8List bytes) async {
+    final existing = _post(post.id);
+    _requireOwner(existing.userId);
+    _posts[post.id] = existing.copyWith(
+      photo: compressPostPhoto(bytes),
+      updatedAt: DateTime.now(),
+    );
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> removePostPhoto(CommunityPost post) async {
+    final existing = _post(post.id);
+    _requireOwner(existing.userId);
+    _posts[post.id] = existing.copyWith(
+      removePhoto: true,
       updatedAt: DateTime.now(),
     );
     _changes.add(null);

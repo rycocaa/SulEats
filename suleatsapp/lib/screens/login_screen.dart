@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/community_theme.dart';
+import '../widgets/auth_field.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.requestPasswordReset});
@@ -83,28 +84,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  InputDecoration _decoration(String label, IconData icon, {Widget? suffix}) {
-    return InputDecoration(
-      labelText: label,
-      prefixIcon: Icon(icon, color: AppTheme.textSecondary),
-      suffixIcon: suffix,
-      filled: true,
-      fillColor: AppTheme.surface,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.primaryOrange, width: 2),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -135,30 +114,30 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                   const SizedBox(height: 28),
-                  TextFormField(
-                    key: _emailFieldKey,
+                  AuthField(
+                    label: 'Email',
+                    hint: 'e.g. juan@gmail.com',
+                    icon: Icons.email_outlined,
+                    fieldKey: _emailFieldKey,
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
                     autofillHints: const [AutofillHints.email],
-                    decoration: _decoration('Email', Icons.email_outlined),
                     validator: _validateEmail,
                   ),
-                  const SizedBox(height: 14),
-                  TextFormField(
+                  const SizedBox(height: 16),
+                  AuthField(
+                    label: 'Password',
+                    hint: 'Enter your password',
+                    icon: Icons.lock_outline,
                     controller: _password,
                     obscureText: _obscure,
+                    textInputAction: TextInputAction.done,
                     autofillHints: const [AutofillHints.password],
-                    decoration: _decoration(
-                      'Password',
-                      Icons.lock_outline,
-                      suffix: IconButton(
-                        icon: Icon(
-                          _obscure
-                              ? Icons.visibility_off_outlined
-                              : Icons.visibility_outlined,
-                        ),
-                        onPressed: () => setState(() => _obscure = !_obscure),
-                      ),
+                    onFieldSubmitted: (_) => _loading ? null : _login(),
+                    suffix: PasswordVisibilityButton(
+                      obscured: _obscure,
+                      onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                     validator: (v) =>
                         (v == null || v.isEmpty) ? 'Enter your password' : null,

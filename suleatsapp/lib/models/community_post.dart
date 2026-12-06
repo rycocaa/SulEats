@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class CommunityPost {
@@ -19,6 +21,9 @@ class CommunityPost {
   final List<String> reviewTags;
   final int? proposedPrice;
   final String? imageUrl;
+
+  /// Photo the poster attached (stored in Firestore as bytes, max 100 KB).
+  final Uint8List? photo;
   final String? foodName;
   final String? carinderiaName;
   final int? previousPrice;
@@ -44,6 +49,7 @@ class CommunityPost {
     this.reviewTags = const [],
     this.proposedPrice,
     this.imageUrl,
+    this.photo,
     this.foodName,
     this.carinderiaName,
     this.previousPrice,
@@ -80,6 +86,8 @@ class CommunityPost {
     List<String>? reviewTags,
     int? helpfulCount,
     DateTime? updatedAt,
+    Uint8List? photo,
+    bool removePhoto = false,
   }) => CommunityPost(
     id: id,
     userId: userId,
@@ -99,6 +107,7 @@ class CommunityPost {
     reviewTags: reviewTags ?? this.reviewTags,
     proposedPrice: proposedPrice,
     imageUrl: imageUrl,
+    photo: removePhoto ? null : (photo ?? this.photo),
     foodName: foodName,
     carinderiaName: carinderiaName,
     previousPrice: previousPrice,
@@ -136,6 +145,9 @@ class CommunityPost {
           ? data['proposedPrice'] as int
           : null,
       imageUrl: _nonEmptyString(data['imageUrl']),
+      photo: data['photo'] is Blob && (data['photo'] as Blob).bytes.isNotEmpty
+          ? Uint8List.fromList((data['photo'] as Blob).bytes)
+          : null,
       foodName: _nonEmptyString(data['foodName']),
       carinderiaName: _nonEmptyString(data['carinderiaName']),
       previousPrice: data['previousPrice'] is int

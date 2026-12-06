@@ -1,11 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/community_post.dart';
 import '../models/food.dart';
 import '../services/community_interactions.dart';
 import '../services/community_service.dart';
 import '../services/firebase_service.dart';
 import '../services/food_service.dart';
+import '../services/post_photo.dart';
 import '../theme/app_theme.dart';
 import '../theme/community_theme.dart';
 import 'community_form_sheet.dart';
@@ -19,6 +23,18 @@ typedef ReviewSubmit =
       required List<String> reviewTags,
       required String body,
     });
+typedef ReviewSubmitWithPhoto =
+    Future<void> Function({
+      required String carinderiaId,
+      String? foodId,
+      required int rating,
+      required List<String> reviewTags,
+      required String body,
+      Uint8List? photo,
+    });
+typedef ReviewPhotoSet =
+    Future<void> Function(CommunityPost review, Uint8List bytes);
+typedef ReviewPhotoRemove = Future<void> Function(CommunityPost review);
 typedef ReviewEdit =
     Future<void> Function(
       CommunityPost review, {
@@ -40,7 +56,10 @@ Future<void> showFoodReviewSheet(
       initialEateryId: initialEateryId,
       review: review,
       onSubmit: backend.createReview,
+      onSubmitWithPhoto: backend.createReview,
       onEdit: backend.editPost,
+      onSetPhoto: backend.setPostPhoto,
+      onRemovePhoto: backend.removePostPhoto,
     ),
   );
   if (saved == true && context.mounted) {
@@ -60,13 +79,19 @@ class FoodReviewForm extends StatefulWidget {
     this.initialEateryId,
     this.review,
     required this.onSubmit,
+    this.onSubmitWithPhoto,
     this.onEdit,
+    this.onSetPhoto,
+    this.onRemovePhoto,
   }) : assert(review == null || onEdit != null);
 
   final String? initialEateryId;
   final CommunityPost? review;
   final ReviewSubmit onSubmit;
+  final ReviewSubmitWithPhoto? onSubmitWithPhoto;
   final ReviewEdit? onEdit;
+  final ReviewPhotoSet? onSetPhoto;
+  final ReviewPhotoRemove? onRemovePhoto;
 
   @override
   State<FoodReviewForm> createState() => _FoodReviewFormState();
@@ -92,6 +117,8 @@ class _FoodReviewFormState extends State<FoodReviewForm> {
   late String? _foodId = _editing?.foodId;
   late int _rating = _editing?.rating ?? 0;
   CommunityPost? _duplicate;
+  Uint8List? _photo; // newly picked (already compressed)
+  bool _removePhoto = false; // editing: drop the existing photo
   bool _saving = false;
   bool _confirming = false;
   String? _error;
@@ -101,6 +128,8 @@ class _FoodReviewFormState extends State<FoodReviewForm> {
       _rating != (_editing?.rating ?? 0) ||
       _eateryId != (_editing?.carinderiaId ?? _initialEateryId) ||
       _foodId != _editing?.foodId ||
+      _photo != null ||
+      _removePhoto ||
       !setEquals(_tags, _editing?.reviewTags.toSet() ?? const <String>{});
 
   @override
@@ -149,6 +178,8 @@ class _FoodReviewFormState extends State<FoodReviewForm> {
         ..clear()
         ..addAll(review.reviewTags);
       _body.text = review.body;
+      _photo = null;
+      _removePhoto = false;
       _duplicate = null;
       _error = null;
     });
@@ -174,14 +205,26 @@ class _FoodReviewFormState extends State<FoodReviewForm> {
         body: _body.text,
       );
       final editing = _editing;
+      final photo = _photo;
       if (editing == null) {
-        await widget.onSubmit(
-          carinderiaId: eateryId,
-          foodId: _foodId,
-          rating: _rating,
-          reviewTags: tags,
-          body: text,
-        );
+        if (photo != null && widget.onSubmitWithPhoto != null) {
+          await widget.onSubmitWithPhoto!(
+            carinderiaId: eateryId,
+            foodId: _foodId,
+            rating: _rating,
+            reviewTags: tags,
+            body: text,
+            photo: photo,
+          );
+        } else {
+          await widget.onSubmit(
+            carinderiaId: eateryId,
+            foodId: _foodId,
+            rating: _rating,
+            reviewTags: tags,
+            body: text,
+          );
+        }
       } else {
         await widget.onEdit!(
           editing,
@@ -189,6 +232,11 @@ class _FoodReviewFormState extends State<FoodReviewForm> {
           reviewTags: tags,
           body: text,
         );
+        if (photo != null) {
+          await widget.onSetPhoto?.call(editing, photo);
+        } else if (_removePhoto) {
+          await widget.onRemovePhoto?.call(editing);
+        }
       }
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.pop(context, true);
@@ -206,6 +254,98 @@ class _FoodReviewFormState extends State<FoodReviewForm> {
         );
       });
     }
+  }
+
+  bool get _photoEnabled => _editing == null
+      ? widget.onSubmitWithPhoto != null
+      : widget.onSetPhoto != null;
+
+  Future<void> _pickPhoto() async {
+    if (_saving) return;
+    try {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 90,
+      );
+      if (image == null) return;
+      final bytes = compressPostPhoto(await image.readAsBytes());
+      if (!mounted) return;
+      setState(() {
+        _photo = bytes;
+        _removePhoto = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _error = SubmissionException.messageFor(
+          error,
+          fallback: 'Could not use that photo. Try another one.',
+        ),
+      );
+    }
+  }
+
+  Widget _photoSection() {
+    final shown = _photo ?? (_removePhoto ? null : _editing?.photo);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Add a photo (optional)',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 6),
+        if (shown == null)
+          OutlinedButton.icon(
+            onPressed: _saving ? null : _pickPhoto,
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: const Text('Add photo'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              foregroundColor: CommunityTheme.action,
+              side: const BorderSide(color: AppTheme.border),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          )
+        else ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.memory(
+              shown,
+              height: 160,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              semanticLabel: 'Selected photo',
+            ),
+          ),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: _saving ? null : _pickPhoto,
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('Change'),
+              ),
+              TextButton.icon(
+                onPressed: _saving
+                    ? null
+                    : () => setState(() {
+                        _photo = null;
+                        _removePhoto = _editing?.photo != null;
+                      }),
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Remove'),
+              ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 12),
+      ],
+    );
   }
 
   Future<void> _selectEatery() async {
@@ -438,6 +578,10 @@ class _FoodReviewFormState extends State<FoodReviewForm> {
               hint: 'What did you like about the food or place?',
             ),
           ),
+          if (_photoEnabled) ...[
+            const SizedBox(height: 4),
+            _photoSection(),
+          ],
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),

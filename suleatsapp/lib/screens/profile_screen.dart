@@ -85,6 +85,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _loadPreferences() async {
     if (!mounted) return;
 
+    // Signed out (e.g. mid-logout): nothing to load, and no error to show.
+    if (FirebaseAuth.instance.currentUser == null) return;
+
     setState(() {
       _loadingPrefs = true;
       _loadFailed = false;
@@ -563,8 +566,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       if (!mounted) return;
 
-      Navigator.of(context).popUntil(
-        (route) => route.isFirst,
+      // Rebuild from the root route ('/' = AuthGate) so the user lands on the
+      // login screen no matter how the navigation stack was built.
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        '/',
+        (route) => false,
       );
     } catch (e) {
       _message(ProfileService.errorMessage(e));
@@ -583,11 +589,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (index == 3) return;
 
     if (index == 0) {
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/home',
-        (route) => false,
-      );
+      // Pop back instead of wiping the stack, so the first route stays
+      // AuthGate and logging out can return to the login screen.
+      final navigator = Navigator.of(context);
+      if (navigator.canPop()) {
+        navigator.popUntil(
+          (route) => route.isFirst || route.settings.name == '/home',
+        );
+      } else {
+        navigator.pushReplacementNamed('/home');
+      }
 
       return;
     }

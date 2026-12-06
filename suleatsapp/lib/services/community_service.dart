@@ -7,6 +7,7 @@ import '../models/community_post.dart';
 import 'auth_service.dart';
 import 'community_interactions.dart';
 import 'firebase_service.dart';
+import 'post_photo.dart';
 
 enum _ReviewStage {
   begin,
@@ -306,13 +307,38 @@ class CommunityService implements CommunityInteractions {
   }
 
   @override
+  Future<void> setPostPhoto(CommunityPost post, Uint8List bytes) async {
+    _requireOwner(post.userId);
+    final compressed = compressPostPhoto(bytes);
+    await _posts.doc(post.id).update({
+      'photo': Blob(compressed),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Future<void> removePostPhoto(CommunityPost post) async {
+    _requireOwner(post.userId);
+    await _posts.doc(post.id).update({
+      'photo': FieldValue.delete(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
   Future<void> deletePost(CommunityPost post) async {
     _requireOwner(post.userId);
     final reference = _posts.doc(post.id);
     final tombstone = {
       'body': '',
       'deletedAt': FieldValue.serverTimestamp(),
-      for (final field in ['rating', 'reviewTags', 'imageUrl', 'proposedPrice'])
+      for (final field in [
+        'rating',
+        'reviewTags',
+        'imageUrl',
+        'proposedPrice',
+        'photo',
+      ])
         field: FieldValue.delete(),
     };
     if (!post.isReview) {
@@ -397,6 +423,7 @@ class CommunityService implements CommunityInteractions {
     required int rating,
     required List<String> reviewTags,
     required String body,
+    Uint8List? photo,
   }) async {
     final user = AuthService.instance.currentUser;
     if (user == null) {
@@ -412,6 +439,12 @@ class CommunityService implements CommunityInteractions {
       tags: reviewTags,
       body: body,
     );
+
+    final photoBytes = photo == null
+        ? null
+        : (photo.length <= maxPostPhotoBytes
+              ? photo
+              : compressPostPhoto(photo));
 
     final db = FirebaseFirestore.instance;
     final slotId = reviewSlotKey(
@@ -485,6 +518,7 @@ class CommunityService implements CommunityInteractions {
           'rating': rating,
           'reviewTags': reviewTags,
           'body': text,
+          if (photoBytes != null) 'photo': Blob(photoBytes),
           'createdAt': FieldValue.serverTimestamp(),
         });
         transaction.set(slot, {'userId': user.uid, 'postId': review.id});

@@ -3,14 +3,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../models/carinderia.dart';
 import '../models/catalog_filters.dart';
+import '../models/food.dart';
 import '../services/food_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/community_theme.dart';
-import '../widgets/budget_input.dart';
 import '../widgets/catalog_filter_sheet.dart';
-import '../widgets/meal_find_card.dart';
+import '../widgets/food_photo.dart';
 import '../widgets/review_rating_scope.dart';
+import '../widgets/suleats_header.dart';
 
 export '../models/catalog_filters.dart' show MealDiet;
 
@@ -48,7 +50,6 @@ class MealResultsScreen extends StatefulWidget {
 
 class _MealResultsScreenState extends State<MealResultsScreen> {
   late int _budget = widget.search.budget;
-  late int _draftBudget = _budget;
   late CatalogFilters _filters =
       widget.search.filters ??
       CatalogFilters(dietary: {...?widget.search.dietary});
@@ -95,6 +96,99 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
     if (mounted && chosen != null) setState(() => _filters = chosen);
   }
 
+  static const int _minBudget = 50;
+  static const int _maxBudget = 150;
+
+  Carinderia? _eateryFor(FoodItem meal) {
+    final catalog = widget.catalog;
+    final id = meal.carinderiaId;
+    return (id == null ? null : catalog.findCarinderiaById(id)) ??
+        catalog.findCarinderiaByName(meal.carinderiaName);
+  }
+
+  Widget _buildBudgetCard() {
+    final value = _budget.clamp(_minBudget, _maxBudget).toDouble();
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'MY BUDGET',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.5,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              const Text(
+                '₱',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.primaryOrange,
+                ),
+              ),
+              const SizedBox(width: 2),
+              Text(
+                '$_budget',
+                style: const TextStyle(
+                  fontSize: 44,
+                  height: 1,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -1.5,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: AppTheme.primaryOrange,
+              inactiveTrackColor: AppTheme.border,
+              thumbColor: AppTheme.primaryOrange,
+              overlayColor: AppTheme.primaryOrange.withValues(alpha: 0.12),
+              trackHeight: 5,
+            ),
+            child: Slider(
+              value: value,
+              min: _minBudget.toDouble(),
+              max: _maxBudget.toDouble(),
+              divisions: (_maxBudget - _minBudget) ~/ 5,
+              onChanged: (v) => setState(() => _budget = v.round()),
+              onChangeEnd: (_) => widget.search.onBudgetApplied?.call(_budget),
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text('₱50', style: _tick),
+                Text('₱100', style: _tick),
+                Text('₱150', style: _tick),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static const _tick = TextStyle(fontSize: 11, color: AppTheme.textSecondary);
+
   @override
   Widget build(BuildContext context) {
     final catalog = widget.catalog;
@@ -118,10 +212,15 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
     return Theme(
       data: CommunityTheme.apply(Theme.of(context)),
       child: Scaffold(
+        appBar: const SulEatsHeader(),
         bottomNavigationBar: widget.bottomNavigation,
         body: SafeArea(
+          top: false,
           bottom: false,
-          child: CustomScrollView(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: CustomScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             slivers: [
               SliverPadding(
@@ -151,18 +250,9 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                         style: const TextStyle(color: AppTheme.textSecondary),
                       ),
                       const SizedBox(height: 16),
-                      BudgetInputCard(
-                        heading: 'Your meal budget',
-                        selectedBudget: _draftBudget,
-                        onBudgetChanged: (value) => _draftBudget = value,
-                        onFindMeals: () {
-                          setState(() => _budget = _draftBudget);
-                          widget.search.onBudgetApplied?.call(_budget);
-                        },
-                      ),
+                      _buildBudgetCard(),
                       const SizedBox(height: 14),
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           OutlinedButton.icon(
                             onPressed: _loadingDiet ? null : _openFilters,
@@ -172,22 +262,39 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                                   ? 'Filters'
                                   : 'Filters (${_filters.count})',
                             ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppTheme.textPrimary,
+                              backgroundColor: AppTheme.surface,
+                              side: const BorderSide(color: AppTheme.border),
+                              minimumSize: const Size(0, 46),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          Flexible(
+                          const SizedBox(width: 10),
+                          Expanded(
                             child: Container(
+                              height: 46,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                                horizontal: 16,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppTheme.surface,
                                 border: Border.all(color: AppTheme.border),
-                                borderRadius: BorderRadius.circular(20),
+                                borderRadius: BorderRadius.circular(24),
                               ),
                               child: DropdownButtonHideUnderline(
                                 child: DropdownButton<MealSort>(
                                   value: _filters.sort,
                                   isExpanded: true,
+                                  borderRadius: BorderRadius.circular(14),
+                                  dropdownColor: AppTheme.surface,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textPrimary,
+                                  ),
                                   items: [
                                     for (final sort in MealSort.values)
                                       DropdownMenuItem(
@@ -239,15 +346,14 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                   sliver: SliverList.separated(
                     itemCount: meals.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 16),
+                    separatorBuilder: (_, _) => const SizedBox(height: 0),
                     itemBuilder: (context, index) {
                       final meal = meals[index];
-                      return MealFindCard(
+                      return _ResultRow(
                         key: ValueKey(meal.id),
                         meal: meal,
+                        eatery: _eateryFor(meal),
                         budget: _budget,
-                        landscapePhoto: true,
-                        showPriceNote: false,
                         onTap: () => Navigator.pushNamed(
                           context,
                           '/meal-builder',
@@ -263,6 +369,161 @@ class _MealResultsScreenState extends State<MealResultsScreen> {
                 ),
             ],
           ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Result row: same look as the meal rows on Home, with the eatery photo.
+class _ResultRow extends StatelessWidget {
+  const _ResultRow({
+    super.key,
+    required this.meal,
+    required this.eatery,
+    required this.budget,
+    required this.onTap,
+  });
+
+  final FoodItem meal;
+  final Carinderia? eatery;
+  final int budget;
+  final VoidCallback onTap;
+
+  Widget _photo() {
+    final source = eatery?.resolvedImage?.trim() ?? '';
+    Widget child;
+    if (source.isEmpty) {
+      child = FoodPhoto(food: meal, iconSize: 24);
+    } else {
+      final remote =
+          source.startsWith('http://') || source.startsWith('https://');
+      child = Image(
+        image: remote ? NetworkImage(source) as ImageProvider : AssetImage(source),
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => FoodPhoto(food: meal, iconSize: 24),
+      );
+    }
+    return SizedBox.square(
+      dimension: 84,
+      child: ClipRRect(borderRadius: BorderRadius.circular(14), child: child),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final price = meal.price;
+    final fits = price > 0 && price <= budget;
+    final ratio = price > 0 ? (price / budget).clamp(0.0, 1.0) : 0.0;
+    final walk = eatery != null && eatery!.walkingMinutes > 0
+        ? ' · ${eatery!.walkingMinutes} min walk'
+        : '';
+    final where = '${eatery?.name ?? meal.carinderiaName}$walk';
+
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: AppTheme.border)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _photo(),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          meal.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            height: 1.25,
+                            fontWeight: FontWeight.w800,
+                            color: AppTheme.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        price > 0 ? '₱$price' : '—',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.primaryOrange,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    where,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    ReviewRatingScope.meal(context, meal.id),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppTheme.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: ratio.toDouble(),
+                      minHeight: 4,
+                      backgroundColor: AppTheme.border,
+                      valueColor: const AlwaysStoppedAnimation(
+                        AppTheme.primaryOrange,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          meal.perk.trim(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.greenText,
+                          ),
+                        ),
+                      ),
+                      if (fits)
+                        Text(
+                          '₱${budget - price} to spare',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppTheme.greenText,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

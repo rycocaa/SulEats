@@ -26,6 +26,35 @@ class AuthService {
       'email': email.trim(),
       'createdAt': FieldValue.serverTimestamp(),
     });
+    // Best effort: if this fails, the verify screen has a Resend button.
+    try {
+      await cred.user?.sendEmailVerification();
+    } catch (_) {}
+  }
+
+  /// Minimum length for new passwords (enforced on sign up).
+  static const int minPasswordLength = 8;
+
+  /// True when [user] signed up with email + password but hasn't confirmed
+  /// their email address yet.
+  static bool needsVerification(User? user) {
+    if (user == null || user.emailVerified) return false;
+    return user.providerData.any((p) => p.providerId == 'password');
+  }
+
+  Future<void> sendEmailVerification() async {
+    await _auth.currentUser?.sendEmailVerification();
+  }
+
+  /// Refreshes the signed-in user from Firebase and returns whether their
+  /// email is now verified.
+  Future<bool> refreshEmailVerified() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    final verified = _auth.currentUser?.emailVerified ?? false;
+    if (verified) await _auth.currentUser?.getIdToken(true);
+    return verified;
   }
 
   Future<void> signIn({required String email, required String password}) {
@@ -54,7 +83,7 @@ class AuthService {
         case 'email-already-in-use':
           return 'An account with this email already exists.';
         case 'weak-password':
-          return 'Password must be at least 6 characters.';
+          return 'Password must be at least 8 characters.';
         case 'network-request-failed':
           return 'No internet connection. Please try again.';
         case 'too-many-requests':

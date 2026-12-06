@@ -48,7 +48,7 @@ class SulEatsHeader extends StatelessWidget implements PreferredSizeWidget {
     return Material(
       color: AppTheme.surface,
       child: Container(
-        height: headerHeight,
+        height: headerHeight + MediaQuery.paddingOf(context).top,
         decoration: const BoxDecoration(
           border: Border(
             bottom: BorderSide(color: AppTheme.border, width: 1),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/community_comment.dart';
 import '../models/community_post.dart';
 import 'firebase_service.dart';
@@ -88,6 +90,7 @@ abstract interface class CommunityInteractions {
     required int rating,
     required List<String> reviewTags,
     required String body,
+    Uint8List? photo,
   });
   Stream<bool> watchHelpful(String postId);
   Stream<int> watchHelpfulCount(String postId);
@@ -111,6 +114,12 @@ abstract interface class CommunityInteractions {
     List<String>? reviewTags,
   });
   Future<void> deletePost(CommunityPost post);
+
+  /// Owner only: attach or replace the post's photo ([bytes] are compressed).
+  Future<void> setPostPhoto(CommunityPost post, Uint8List bytes);
+
+  /// Owner only: remove the post's photo.
+  Future<void> removePostPhoto(CommunityPost post);
   Future<void> report(
     CommunityReportTarget target, {
     required String reason,

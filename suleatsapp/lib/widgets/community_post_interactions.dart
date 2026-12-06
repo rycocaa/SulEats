@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/community_comment.dart';
 import '../models/community_post.dart';
 import '../services/community_interactions.dart';
@@ -10,7 +11,7 @@ import '../theme/community_theme.dart';
 import 'community_post_card.dart';
 import 'food_review_form.dart';
 
-enum _Action { edit, delete, report }
+enum _Action { edit, photo, delete, report }
 
 class InteractiveCommunityPost extends StatefulWidget {
   const InteractiveCommunityPost({
@@ -61,6 +62,8 @@ class _InteractiveCommunityPostState extends State<InteractiveCommunityPost> {
           : _ActionMenu(
               label: 'Post actions',
               isOwner: uid == post.userId,
+              canChangePhoto: post.type != 'verified_price_update',
+              hasPhoto: post.photo != null,
               onSelected: (action) {
                 switch (action) {
                   case _Action.edit:
@@ -79,6 +82,8 @@ class _InteractiveCommunityPostState extends State<InteractiveCommunityPost> {
                             interactions.editPost(post, body: body),
                       );
                     }
+                  case _Action.photo:
+                    _changePhoto(context, post, interactions);
                   case _Action.delete:
                     _showAction(
                       context,
@@ -344,9 +349,13 @@ class _ActionMenu extends StatelessWidget {
     required this.label,
     required this.isOwner,
     required this.onSelected,
+    this.canChangePhoto = false,
+    this.hasPhoto = false,
   });
   final String label;
   final bool isOwner;
+  final bool canChangePhoto;
+  final bool hasPhoto;
   final ValueChanged<_Action> onSelected;
 
   @override
@@ -357,6 +366,11 @@ class _ActionMenu extends StatelessWidget {
     itemBuilder: (_) => [
       if (isOwner) ...[
         const PopupMenuItem(value: _Action.edit, child: Text('Edit')),
+        if (canChangePhoto)
+          PopupMenuItem(
+            value: _Action.photo,
+            child: Text(hasPhoto ? 'Change photo' : 'Add photo'),
+          ),
         const PopupMenuItem(value: _Action.delete, child: Text('Delete')),
       ],
       const PopupMenuItem(value: _Action.report, child: Text('Report')),
@@ -379,6 +393,64 @@ Future<void> showCommunityReport(
     submit: (body, reason) =>
         interactions.report(target, reason: reason!, details: body),
   );
+}
+
+/// Lets the poster add, replace or remove the photo on their own post.
+Future<void> _changePhoto(
+  BuildContext context,
+  CommunityPost post,
+  CommunityInteractions interactions,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(post.photo == null ? 'Add photo' : 'Choose a new photo'),
+            onTap: () => Navigator.pop(sheetContext, 'pick'),
+          ),
+          if (post.photo != null)
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: const Text('Remove photo'),
+              onTap: () => Navigator.pop(sheetContext, 'remove'),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (choice == null) return;
+  try {
+    if (choice == 'pick') {
+      final image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 90,
+      );
+      if (image == null) return;
+      await interactions.setPostPhoto(post, await image.readAsBytes());
+      messenger.showSnackBar(const SnackBar(content: Text('Photo updated.')));
+    } else {
+      await interactions.removePostPhoto(post);
+      messenger.showSnackBar(const SnackBar(content: Text('Photo removed.')));
+    }
+  } catch (error) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          SubmissionException.messageFor(
+            error,
+            fallback: 'Could not update the photo. Try again.',
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 typedef _SubmitAction = Future<void> Function(String, String?);
@@ -608,6 +680,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
           submit: (body, _) =>
               interactions.editComment(widget.postId, comment, body),
         );
+      case _Action.photo:
+        break; // comments don't have photos
       case _Action.delete:
         _showAction(
           context,

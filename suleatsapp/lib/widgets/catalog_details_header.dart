@@ -38,7 +38,7 @@ class CatalogDetailsHeader extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
             child: Image.asset(
               'assets/logo/logo_name.png',
-              height: 36,
+              height: 22,
               semanticLabel: 'SulEats, go to home screen',
             ),
           ),
